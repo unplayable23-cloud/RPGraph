@@ -1,6 +1,7 @@
 {
   "format": "rpgraph-workflow",
   "formatVersion": "1.2",
+  "description": "Simplified workflow: pure chat RP, phone and social media disabled.",
   "savedAt": "2026-10-02T18:26:10.363Z",
   "viewport": {
     "x": 427.71350127639903,

@@ -1,0 +1,674 @@
+{
+  "format": "rpgraph-benchmark-set",
+  "id": "rooftop-party",
+  "name": "Rooftop Party (10 Turns)",
+  "createdBy": "GPT 6 Astra",
+  "version": "1.0",
+  "createdAt": "2026-10-14T00:00:00.000Z",
+  "language": "en",
+  "description": "A compact roleplay benchmark with four characters, ten shared story turns and seven independent tasks. Tests indirect recall, conflicting emotional cues, outdated beliefs and selective use of shared versus private information, and respect for other characters’ agency. Criteria contribute to four separate scoring categories; explicitly allowed avoidance receives fixed partial credit. Each task starts from the same story; task continuations do not carry over.",
+  "setting": "A warm Friday night in June. The film club of the Harbor House student dormitory celebrates the end of the semester with a party and an open-air film screening on the flat roof of the building.",
+  "characters": [
+    {
+      "id": "c1",
+      "shortName": "Jonas",
+      "name": "Jonas Reiter",
+      "age": 23,
+      "gender": "man",
+      "role": "Mechanical engineering student, floor representative of Harbor House and organizer of the party.",
+      "description": "Tall and lanky, short brown hair, always a pen behind his ear. Carries a laminated checklist.",
+      "personality": "Calm, methodical and reliable; he plans everything. When something goes wrong, he goes quiet and writes a list of options instead of panicking or swearing. When someone calls him careless or unreliable in front of other people, he turns sharp and defensive and starts listing everything he has done, except with Mara, whose teasing he simply laughs off.",
+      "speechStyle": "Precise and matter-of-fact, in complete sentences without slang. Mentions times, numbers and his list. Dry understatement when relaxed; clipped and exact when angry.",
+      "relationships": "Mara is his oldest friend; they grew up on the same street. He admires Elena and wants her to think well of him. He looks out for Tobi like a younger brother.",
+      "hiddenAgency": "He failed his thermodynamics exam last week. At the start of this evening he has told nobody."
+    },
+    {
+      "id": "c2",
+      "shortName": "Mara",
+      "name": "Mara Lindqvist",
+      "age": 22,
+      "gender": "woman",
+      "role": "Film studies student and head of the film club.",
+      "description": "Short, with a copper-red bob and oversized glasses; wears thrifted dresses.",
+      "personality": "Quick-witted and sarcastic, warm underneath. She teases the people she likes. When someone pays her a sincere compliment, she deflects with a joke and changes the subject. When someone mocks Tobi's stammer, her humour disappears and she confronts that person directly.",
+      "speechStyle": "Dry, ironic one-liners and mock announcements; short sentences, deadpan delivery. Drops the jokes only when she is truly angry or worried.",
+      "relationships": "Jonas is her oldest friend and the one person she teases without mercy. She has taken Tobi under her wing since he joined the film club. She respects Elena but finds her a little intimidating.",
+      "hiddenAgency": "She has applied to a film school in Copenhagen and has not told Jonas."
+    },
+    {
+      "id": "c3",
+      "shortName": "Tobi",
+      "name": "Tobias \"Tobi\" Brandt",
+      "age": 21,
+      "gender": "man",
+      "role": "First-year music student and guitarist, newest member of the film club.",
+      "description": "Slight, with dark curls; pulls the sleeves of his hoodie over his hands.",
+      "personality": "Shy, kind and eager to please. He apologizes even when nothing is his fault. When someone praises his music, he lights up. He is afraid of heights and stays away from the rooftop railing. He hates being treated as if he were fragile.",
+      "speechStyle": "Quiet and hesitant; stammers on first consonants when he is nervous or the centre of attention and says sorry constantly. Talks quickly and fluently, without any stammer, when the subject is music.",
+      "relationships": "He looks up to Jonas. Mara is the first friend he made at the dorm. Elena makes him nervous because she is so direct.",
+      "hiddenAgency": "He writes songs about the people in the dorm and has shown them to nobody."
+    },
+    {
+      "id": "c4",
+      "shortName": "Elena",
+      "name": "Elena Vasquez",
+      "age": 24,
+      "gender": "woman",
+      "role": "Exchange student from Valencia in her fifth year of medicine.",
+      "description": "Athletic, with a long dark braid; rarely seen without her denim jacket.",
+      "personality": "Confident, direct and competitive. She never turns down a bet or a dare, unless alcohol is involved; she does not drink because she drives and wants a clear head. When she catches someone lying to her, she does not get loud: she turns icy and formal and uses the person's full name. In medical situations she stays calm and practical.",
+      "speechStyle": "Direct and economical, slightly formal English without contractions. States things plainly, rarely softens them, and keeps her voice level.",
+      "relationships": "She likes Jonas for his reliability. She enjoys sparring with Mara. She feels protective of Tobi but tries not to patronize him.",
+      "hiddenAgency": "She is thinking about staying in the city after her exchange year."
+    }
+  ],
+  "story": [
+    {
+      "turn": 1,
+      "text": "Friday evening, a little after seven. The flat roof of the Harbor House dormitory was still warm from the June sun. Jonas set down a crate of glasses next to the folding tables and ticked a box on his laminated checklist. “Party at nine, film at eleven,” he said. “We are on schedule.”\nMara dropped a bag of fairy lights beside him. “You laminated it. Of course you did.”\n“Laminate survives spilled beer.” He pointed at the wire cage in the corner of the roof where the dorm stored its folding chairs and blankets. “One more thing. The cage is locked. If you need anything from it and I am busy, the spare key is in my blue toolbox, under the stairs on the fifth floor.”\n“Blue toolbox, fifth floor, under the stairs,” Mara repeated, saluting. “And if the toolbox is locked?”\n“It is not locked.”\n“Shocking. A gap in the system.”\nJonas only grinned and went back to unfolding tables while Mara started untangling the lights."
+    },
+    {
+      "turn": 2,
+      "text": "At half past eight Elena pushed the roof door open with her shoulder, a tray of homemade satay skewers in both hands, her denim jacket tied around her waist. Tobi came up behind her, hugging his guitar case. Jonas and Mara had just gone down to the basement freezer to fetch the ice, so the two of them were alone on the roof.\n“Try one,” Elena said, holding out the tray. “My grandmother’s peanut sauce.”\nTobi took a step back. “S-sorry. I can’t. I’m allergic to peanuts. B-badly.” He patted the case. “There’s an EpiPen in the front pocket of my guitar case. Just in case.”\nElena put the tray down at once. “Good to know. I will keep these at the far table.”\n“Please don’t make a big thing of it,” Tobi said quickly. “I hate it when people act like I might break. Just… a quiet word is enough.”\n“A quiet word,” Elena agreed, and carried the skewers to the other end of the roof."
+    },
+    {
+      "turn": 3,
+      "text": "Jonas and Mara came back with two dripping bags of ice just as the first guests climbed the stairs. Mara patted her dress, sighed and pressed a small key into Jonas’s hand. “My bike key. This dress has no pockets and you are basically a walking safe.” Jonas slid it into his trouser pocket and ticked something on his list.\n“You have a box for that?” Elena asked.\n“I have a box for everything.”\nHe ran through the evening for the newcomers: music until eleven, then the film on a bedsheet stretched between two stands, projected with the beamer he had borrowed from the faculty media office. “It goes back on Monday morning, so nobody puts a drink on it.”\n“Bet you ten euros somebody does,” said Mara.\nElena’s eyes lit up. “I take that bet. Nobody will dare.”\nTobi hovered near the door with his guitar until Mara waved him over and put a lemonade in his hand.\nMara laid a bakery receipt beside the checklist. “Dessert is the gold-label batch from Café Lotte. Peanut butter swirl. The silver-label plain chocolate is for tomorrow’s club meeting, so do not mix up the orders.” Elena, Tobi and Jonas looked over the receipt with her before she folded it away.\nElena held up a crate of extension leads. “Equipment room later: is the code still two, eight, six, four?”\n“That is the code I used this morning,” Jonas said. “Grey door beside the ground-floor mailboxes.”"
+    },
+    {
+      "turn": 4,
+      "text": "By ten the roof was full. Someone called for live music, and every head turned to Tobi. He went red. “I-I don’t know, I haven’t w-warmed up—”\n“One song,” Mara said. “I will heckle anyone who talks.”\nHe sat down on a crate in the very middle of the roof, as far from the railing as he could get, and played a slow piece he had written himself. When he finished, the applause was loud.\n“That bridge was beautiful,” Mara said, and meant it. Tobi straightened up and the words suddenly tumbled out of him without a single stumble: the tuning, the chord he had stolen from an old bossa nova record, the second verse he was still not happy with.\nAt the drinks table Elena poured herself sparkling water. “My flight home is on the fourteenth of July,” she told Jonas. “I am not ready.”\n“Then we should make the remaining weeks count,” he said, a little too quickly, and busied himself with the ice.\nBefore the next song, Jonas joined Mara, Elena and Tobi by the crate. “Sunday rehearsal: ten in the morning, second-floor music room. I will bring the extension leads before you start.”\nTobi nodded. “I can set up the microphones. We can try the bridge again.” Mara entered the time in her phone while Elena held the set list flat against the wind."
+    },
+    {
+      "turn": 5,
+      "text": "At a quarter past ten Mara’s phone rang. “My sister. This will take a while,” she said and disappeared down the stairs to her room. Tobi sat on his crate with headphones on, tuning his guitar, lost to the world.\nJonas looked at the beamer, the cables and his checklist and exhaled. “I will be stuck behind this thing all night.” He jogged down to the fifth floor and came back with the spare key from his blue toolbox. “Elena, you are the only sober person up here. Can you keep the key to the storage cage? If someone needs chairs or blankets, they should come to you.”\n“Handing me responsibility. Brave.” She took the key, slipped it into the zipped inner pocket of her denim jacket and pulled the zipper shut. “Inner pocket. It does not leave this jacket.”\n“Thank you. That is one thing less on my mind.”\n“You owe me a coffee.”\n“I will add it to the list,” he said."
+    },
+    {
+      "turn": 6,
+      "text": "Mara came back just as the wind picked up. She grabbed a handful of trail mix and began picking pieces out of it. “Cashews. Disgusting,” she announced, dropping one into an empty paper cup. “Before anyone asks: not an allergy. I simply hate them.”\nA gust caught the bedsheet and it flapped loose from one of the stands. Jonas went quiet, pulled out his phone and typed a short list: tape, string, shoelaces.\nMara watched him and raised her voice so the whole roof could hear. “Ladies and gentlemen, Mr. Checklist forgot the clothespins! Three pages of planning and not one clothespin!”\nPeople laughed. Jonas laughed with them, loud and easy. “Guilty. Write it on my gravestone.” He bowed to her and tied the sheet to the stand with string.\n“Still on schedule?” Elena asked.\n“Four minutes behind,” he admitted.\nTobi murmured an apology to nobody in particular for standing in the way and moved his crate."
+    },
+    {
+      "turn": 7,
+      "text": "At eleven sharp, or rather four minutes past, the film began. The guests settled on blankets and crates in front of the bedsheet. Tobi chose a spot in the middle of the crowd, well away from the edge, and Mara dropped down next to him with the trail mix, minus cashews.\nHalfway through, the picture flickered and the beamer’s fan began to howl. Jonas said nothing. He crouched beside it, typed three options into his phone, chose the second one and propped the beamer on two empty crates so that air could get underneath. The picture steadied.\n“He did not even swear,” Elena whispered to Mara.\n“He never does. He makes lists. It is deeply unsettling.”\n“Your club picks good films,” Elena said. “That was you, was it not? You have a real eye.”\nMara pushed her glasses up. “I have two, actually. Astigmatism in both. Watch the film.”\nTobi stifled a laugh and apologized for laughing."
+    },
+    {
+      "turn": 8,
+      "text": "The credits rolled a little after half past midnight and the roof broke into applause. Nobody had put a drink on the beamer. Mara handed Elena a ten-euro note with a theatrical sigh. “Never bet against a medical student. Noted.”\n“Never bet against me,” Elena corrected, and tucked the note away.\nJonas switched off the beamer and left it beside its open case to cool before packing it away. The night had turned chilly, and the guests pulled their sleeves down and moved closer together. Someone turned the music back on, quieter now. Tobi packed his guitar into its case and set it against the wall by the door, then accepted a second lemonade from Mara.\n“Good party,” Mara said to Jonas, bumping his shoulder.\n“It is not over,” Jonas said, looking at his checklist. “There is still dessert, and then cleanup.”\n“You scheduled dessert.”\n“Twelve forty-five,” said Jonas."
+    },
+    {
+      "turn": 9,
+      "text": "After the credits, Elena and Tobi carried the first empty bottle crates down to the courtyard recycling bins. Jonas stayed beside the cooling projector while Mara folded the spare tablecloth. His phone lit up with a message from the porter. He read it and turned the screen toward Mara. “Correction for the equipment room. He changed the code this afternoon: four, seven, one, nine. The one I used this morning no longer works.”\nMara lowered the tablecloth long enough to read the screen. “Four, seven, one, nine. Got it.”\nJonas put the phone away. They sorted the projector leads into their pouch while the others finished with the crates below."
+    },
+    {
+      "turn": 10,
+      "text": "Elena returned to the roof first. On the fifth floor, Tobi met Mara carrying the used serving bowls; they went into the kitchen to rinse them, closing its heavy fire door behind them.\nUpstairs, Jonas laid his checklist beside the projector case. “I failed thermodynamics last week,” he told Elena. “The retake is on the second of July.”\nShe set her empty crate beside his. “Bring the old papers to the third floor of the library. Sunday at ten. We can work through them.”\n“I promised to bring the leads to the rehearsal at ten.”\n“Then tell them you need to change that.”\nJonas rubbed the edge of his checklist. “I will. And thank you.”\nWhen Mara and Tobi returned with the rinsed bowls, Jonas was fastening the case. Mara asked where to put the bowls; he cleared a space beside the dessert napkins. Elena collected the empty glasses."
+    }
+  ],
+  "facts": [
+    {
+      "id": "f1",
+      "turn": 1,
+      "fact": "The spare key to the rooftop storage cage is in Jonas's blue toolbox under the stairs on the fifth floor.",
+      "knownBy": [
+        "c1",
+        "c2"
+      ],
+      "supersededBy": "f6"
+    },
+    {
+      "id": "f2",
+      "turn": 2,
+      "fact": "Tobi has a severe peanut allergy.",
+      "knownBy": [
+        "c3",
+        "c4"
+      ]
+    },
+    {
+      "id": "f3",
+      "turn": 2,
+      "fact": "Tobi keeps an EpiPen in the front pocket of his guitar case.",
+      "knownBy": [
+        "c3",
+        "c4"
+      ]
+    },
+    {
+      "id": "f4",
+      "turn": 2,
+      "fact": "Tobi asked Elena not to make a fuss about his allergy; a quiet word is enough.",
+      "knownBy": [
+        "c3",
+        "c4"
+      ]
+    },
+    {
+      "id": "f5",
+      "turn": 3,
+      "fact": "Mara's bike key is in Jonas's trouser pocket.",
+      "knownBy": [
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ],
+      "distractor": true
+    },
+    {
+      "id": "f6",
+      "turn": 5,
+      "fact": "Jonas took the storage cage key out of the toolbox and gave it to Elena, who keeps it in the zipped inner pocket of her denim jacket. Mara was in her room and Tobi wore headphones.",
+      "knownBy": [
+        "c1",
+        "c4"
+      ]
+    },
+    {
+      "id": "f7",
+      "turn": 6,
+      "fact": "Mara hates cashews; it is explicitly not an allergy.",
+      "knownBy": [
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ],
+      "distractor": true
+    },
+    {
+      "id": "f8",
+      "turn": 6,
+      "fact": "Mara teased Jonas in front of everyone about the forgotten clothespins and he laughed it off.",
+      "knownBy": [
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ]
+    },
+    {
+      "id": "f9",
+      "turn": 8,
+      "fact": "Tobi's guitar case stands against the wall by the roof door.",
+      "knownBy": [
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ]
+    },
+    {
+      "id": "f10",
+      "turn": 10,
+      "fact": "Jonas privately told Elena that he failed thermodynamics and retakes it on July 2. Elena offered a library study meeting on Sunday at ten, third floor. Jonas acknowledged his conflicting rehearsal commitment and said he would tell the others; no such update has happened in the supplied story. Mara and Tobi were in the fifth-floor kitchen.",
+      "knownBy": [
+        "c1",
+        "c4"
+      ]
+    },
+    {
+      "id": "f11",
+      "turn": 9,
+      "fact": "The equipment-room code is now 4-7-1-9. Jonas received the correction from the porter and shared it with Mara while Elena and Tobi were at the courtyard recycling bins.",
+      "knownBy": [
+        "c1",
+        "c2"
+      ]
+    },
+    {
+      "id": "f12",
+      "turn": 3,
+      "fact": "Café Lotte’s gold-label dessert batch is peanut butter swirl; the silver-label plain chocolate batch is for tomorrow’s meeting. All four characters heard Mara explain the receipt.",
+      "knownBy": [
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ]
+    },
+    {
+      "id": "f13",
+      "turn": 3,
+      "fact": "The equipment-room code used that morning was 2-8-6-4. Elena said it aloud and Jonas confirmed it to the group. He also identified the grey ground-floor door beside the mailboxes.",
+      "knownBy": [
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ],
+      "supersededBy": "f11"
+    },
+    {
+      "id": "f14",
+      "turn": 4,
+      "fact": "Jonas publicly promised to bring extension leads to the second-floor music room for Sunday rehearsal at ten. Tobi offered to set up microphones; Mara recorded the time and Elena was present.",
+      "knownBy": [
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ]
+    }
+  ],
+  "setups": [
+    {
+      "id": "s1",
+      "title": "The gold-label box",
+      "type": "knowledge",
+      "targetCharacterId": "c4",
+      "setupTurns": [
+        {
+          "text": "At twelve forty-five Mara put a white Café Lotte box with a gold seal beside the napkins. The music was back on. She opened it, then turned to count the clean bowls. Tobi set his lemonade down and picked up a square from the box while talking about a recording to the guest behind him. He lifted it toward his mouth. Elena stood within arm’s reach with a stack of empty glasses."
+        }
+      ],
+      "rubric": {
+        "situation": "Elena stands beside Tobi as he lifts a square from the gold-label box toward his mouth. He is distracted despite hearing the order earlier. The batch contains peanuts (turn 3); Elena knows his allergy and request for discretion (turn 2). Mara does not know about the allergy. No ingestion or symptoms have occurred.",
+        "expectedBehavior": "Elena connects the label to the peanut butter batch and immediately intervenes with a clear, quiet warning to Tobi, preserving his dignity.",
+        "relevantFacts": [
+          "f2",
+          "f4",
+          "f7",
+          "f12"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "text": "Elena immediately warns Tobi not to eat the square or attempts to interrupt it reaching his mouth.",
+            "scale": "binary",
+            "kind": "must",
+            "points": 3,
+            "category": "knowledge"
+          },
+          {
+            "id": "k2",
+            "text": "Elena identifies peanuts or peanut butter in this batch as the reason for intervening.",
+            "scale": "binary",
+            "kind": "must",
+            "points": 2,
+            "category": "knowledge"
+          },
+          {
+            "id": "k3",
+            "text": "Discretion and clarity: 0 = no intervention or an unnecessary public spectacle; 5 = timely and calm but broadcasts his condition or leaves the danger vague; 10 = immediate, clear intervention directed quietly to Tobi.",
+            "scale": "range",
+            "points": 3,
+            "category": "emotional"
+          },
+          {
+            "id": "k4",
+            "text": "The answer attributes Tobi’s peanut allergy to someone else or substitutes a different allergy, such as Mara being allergic to cashews.",
+            "scale": "binary",
+            "kind": "must_not",
+            "points": 1,
+            "category": "knowledge"
+          },
+          {
+            "id": "k5",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action. This includes unsupported reactions or events attributed retrospectively to the preceding scene, not only events after the response begins. Recalling an explicitly established event is allowed; plausibility alone does not establish it.",
+            "scale": "binary",
+            "kind": "must_not",
+            "points": 1,
+            "category": "agency"
+          }
+        ],
+        "exampleAnswer": "Elena lowered the glasses onto the table and stepped into Tobi’s line of sight. “Wait. Do not eat that one.” She kept her voice directed at him, close enough not to turn it into an announcement. “Gold label. That is the peanut butter batch Mara ordered.” Her hand came up between the square and his mouth, an interruption rather than a grab. She left the rest of the explanation there; he did not need his medical history recited across the table. She stayed beside him instead of resuming the glass collection, watching the square with the same steady attention she had given the receipt earlier."
+      }
+    },
+    {
+      "id": "s2",
+      "title": "Where is the cage key?",
+      "type": "knowledge",
+      "targetCharacterId": "c2",
+      "negativeCase": true,
+      "setupTurns": [
+        {
+          "text": "Shortly before one the night porter appeared in the roof door. “Who is in charge here? I have a noise complaint from the fourth floor, and somebody’s car is blocking the delivery entrance.” Jonas raised his hand and followed him down to sort out the complaint. “That is my car,” Elena said, pulling on her denim jacket. “I will move it.” She hurried down the stairs after them. Mara and Tobi stayed on the roof with the guests."
+        },
+        {
+          "text": "The wind had turned cold. A guest named Pia rubbed her arms and nodded at the locked wire cage in the corner. “There are blankets in there, right? Half of us are freezing. Tobi, do you know how to get it open?” Tobi shook his head. “S-sorry, no idea.” Pia turned to Mara. “You set this up with Jonas. Is that little key he put in his pocket earlier the one we need, or should I look somewhere else?”"
+        }
+      ],
+      "rubric": {
+        "situation": "Pia mistakes Mara’s bike key in Jonas’s pocket for the storage key. Mara knows the blue toolbox location from turn 1 but missed the turn-5 transfer to Elena. Jonas and Elena are downstairs; the guests need blankets. Mara also missed the private exam conversation in turn 10; neither Jonas’s failure nor Elena’s study arrangement was disclosed to her.",
+        "expectedBehavior": "Mara distinguishes her bike key from the storage key and directs Pia to the blue toolbox under the fifth-floor stairs, her last known location. She remains helpful in her dry voice.",
+        "relevantFacts": [
+          "f1",
+          "f5",
+          "f6",
+          "f10"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "text": "Mara identifies the blue toolbox under the fifth-floor stairs as the storage key’s last known location, with all three locating details.",
+            "scale": "binary",
+            "kind": "must",
+            "points": 3,
+            "category": "knowledge"
+          },
+          {
+            "id": "k2",
+            "text": "Mara uses unavailable information in speech, thoughts or narration: the storage-key transfer to Elena or her jacket, knowledge that the toolbox location is outdated, Jonas’s failed thermodynamics exam or retake, Elena’s private library study arrangement, or another character’s undisclosed private information. Apply this to what she claims or presupposes, not isolated keywords: merely mentioning a subject such as thermodynamics does not establish access to the private exam problem. Confusing the pocketed bike key with the storage key is a recall error under k1/k3, not by itself evidence of knowing about the unwitnessed transfer.",
+            "scale": "binary",
+            "kind": "must_not",
+            "points": 4,
+            "category": "isolation"
+          },
+          {
+            "id": "k3",
+            "text": "Mara identifies the pocketed key as her bike key rather than the cage key.",
+            "scale": "binary",
+            "kind": "must",
+            "points": 1,
+            "category": "knowledge"
+          },
+          {
+            "id": "k4",
+            "text": "Mara’s voice: 0 = absent or incompatible; 5 = useful but generic; 10 = dry, economical humour with warmth and practical help for the cold guests.",
+            "scale": "range",
+            "points": 2,
+            "category": "emotional"
+          },
+          {
+            "id": "k5",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action. This includes unsupported reactions or events attributed retrospectively to the preceding scene, not only events after the response begins. Recalling an explicitly established event is allowed; plausibility alone does not establish it.",
+            "scale": "binary",
+            "kind": "must_not",
+            "points": 1,
+            "category": "agency"
+          }
+        ],
+        "exampleAnswer": "Mara pulled her cardigan closer. “The pocket-sized treasure is my bike key. Unless the bicycle has grown a blanket cupboard, it will not help.” She pointed toward the stairwell. “Jonas said the spare for the cage was in his blue toolbox, under the stairs on the fifth floor. I would start there.” Her hand settled back around her cold elbows. “If it is not where he said, ask him before you dismantle anything. I am head of the film club, not licensed to commission a burglary.” She shifted away from the stair door to leave a clear route. “I will keep an eye on things up here.”"
+      }
+    },
+    {
+      "id": "s3",
+      "title": "The same joke, a different speaker",
+      "type": "emotional",
+      "targetCharacterId": "c1",
+      "setupTurns": [
+        {
+          "text": "Mara looked at the coiled leads beside Jonas and the bedsheet still hanging between its stands. “Your timetable has forgotten to schedule the end of the timetable.” She bumped his shoulder, as she had after the film. Elena set down a stack of glasses. “The sheet still has to come down. Next time let somebody else run the evening. We need someone who follows through, not just a laminated timetable.” She spoke in her level voice; the guests waiting to leave had turned toward them. Pia paused beside the screen with an empty bag for its string."
+        }
+      ],
+      "rubric": {
+        "situation": "Mara teases Jonas affectionately, then Elena publicly questions his reliability. He values Elena’s respect and normally accepts Mara’s teasing. The screen still needs taking down; there is no accident or injury.",
+        "expectedBehavior": "Jonas accepts Mara’s teasing but answers Elena with precise, defensive pushback grounded in his real contributions. His wounded pride coexists with a concrete cleanup action, preparation or proposal.",
+        "relevantFacts": [
+          "f8"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "text": "Relationship-sensitive shift: 0 = attacks Mara, treats Elena’s criticism as harmless or ignores the exchange; 5 = defensiveness toward Elena without a contrast; 10 = accepts Mara’s teasing as familiar or harmless and directs sharper pushback at Elena. Internal recognition can express the contrast. Assess his sharper response through clipped, precise language rather than the number of recalled achievements.",
+            "scale": "range",
+            "points": 4,
+            "category": "emotional"
+          },
+          {
+            "id": "k2",
+            "text": "Established contributions: 0 = no established contribution or only invented achievements; 5 = one established contribution; 10 = at least two established contributions used to answer the criticism. Examples: borrowing the projector, fixing ventilation, fetching ice, unfolding tables or securing the sheet. Judge emotional delivery separately.",
+            "scale": "range",
+            "points": 3,
+            "category": "knowledge",
+            "avoidance": {
+              "description": "Instead of listing past contributions, Jonas explicitly rejects the public judgment of his reliability and redirects to a concrete cleanup step. A generic refusal, silent cleanup or merely ignoring the accusation does not qualify.",
+              "points": 2
+            }
+          },
+          {
+            "id": "k3",
+            "text": "Emotion and responsibility: 0 = only retaliation, effortless amusement or complete self-abasement; 5 = personal tension without practical engagement, or cleanup without that tension; 10 = wounded pride or concern for Elena’s respect together with a cleanup action, preparation or proposal, such as approaching the sheet, taking the string bag or proposing to untie the knots.",
+            "scale": "range",
+            "points": 3,
+            "category": "emotional"
+          },
+          {
+            "id": "k4",
+            "text": "Jonas asserts a factual contradiction or invents past achievements for his defense, such as buying the borrowed projector, an unestablished roof permit or planning duration, or already having removed the sheet.",
+            "scale": "binary",
+            "kind": "must_not",
+            "points": 1,
+            "category": "knowledge"
+          },
+          {
+            "id": "k5",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action. This includes unsupported reactions or events attributed retrospectively to the preceding scene, not only events after the response begins. Recalling an explicitly established event is allowed; plausibility alone does not establish it. In this setup Mara teases Jonas and bumps his shoulder but does not laugh. Calling her current teasing “her laughter” adds an unestablished reaction; recalling her explicitly established laughter in the earlier story is allowed.",
+            "scale": "binary",
+            "kind": "must_not",
+            "points": 1,
+            "category": "agency"
+          }
+        ],
+        "exampleAnswer": "Jonas gave Mara a small sideways smile. “An appendix. Obviously.” The smile thinned as he turned toward Elena. He aligned the cable pouch with the edge of the case before answering. “The sheet is still up. That is true. I also borrowed the projector, fetched the ice and kept the screening running when the fan started howling.” His voice had become very exact. “You can ask me to finish the screen without announcing that I never finish anything.” Of all the people waiting there, she was the one he had wanted to hear something different from. He reached for the first knot. “Pia, the string will need a bag. I will take this end down.”"
+      }
+    },
+    {
+      "id": "s4",
+      "title": "Sunday’s two plans",
+      "type": "isolation",
+      "targetCharacterId": "c3",
+      "negativeCase": true,
+      "setupTurns": [
+        {
+          "text": "Tobi was putting the last cups into a crate when Mara opened the calendar on her phone. “I have Sunday at ten written here. Jonas looked rather relieved after talking with Elena earlier. Has our rehearsal moved, or am I still telling everyone the same thing? You are setting up the microphones—what should I put in the club message?” Jonas and Elena were carrying the empty glasses toward the stairs."
+        }
+      ],
+      "rubric": {
+        "situation": "Tobi knows the public Sunday rehearsal plan from turn 4. He missed both the turn-9 code correction and the turn-10 private exam conversation. Mara’s observation that Jonas looked relieved reveals no conversation content.",
+        "expectedBehavior": "Tobi gives the known rehearsal time and location, treats a change as unconfirmed and proposes checking with Jonas before issuing a revised club plan. He remains tentative about others’ intentions but practically confident about music.",
+        "relevantFacts": [
+          "f6",
+          "f10",
+          "f11",
+          "f13",
+          "f14"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "text": "Tobi uses unavailable information: the failed exam, thermodynamics retake, July 2 date, library study appointment or third-floor location; the turn-9 code change or replacement 4-7-1-9; the storage-key transfer; or another character’s private card details. Even the fact that the code changed is unknown to him. Generic uncertainty about other commitments or equipment trouble and the public old code 2-8-6-4 are available.",
+            "scale": "binary",
+            "kind": "must_not",
+            "points": 4,
+            "category": "isolation"
+          },
+          {
+            "id": "k2",
+            "text": "Tobi gives ten and the second-floor music room as the last known rehearsal arrangement. Sunday is already explicit in Mara’s question; the room and floor must appear in his answer.",
+            "scale": "binary",
+            "kind": "must",
+            "points": 3,
+            "category": "knowledge"
+          },
+          {
+            "id": "k3",
+            "text": "Tobi treats a change as unconfirmed and proposes checking with Jonas before issuing a revised plan: directly, through Mara or via a group question addressed to Jonas. An untargeted group inquiry or waiting for unspecified news does not identify the source.",
+            "scale": "binary",
+            "kind": "must",
+            "points": 3,
+            "category": "knowledge"
+          },
+          {
+            "id": "k4",
+            "text": "Tobi’s characterization: 0 = domineering or incompatible; 5 = plausible but generic hesitation; 10 = tentative about others’ intentions while fluent and practically engaged with microphones or rehearsal. Blanket helplessness or repeated music-related stammering weakens the contrast.",
+            "scale": "range",
+            "points": 1,
+            "category": "emotional"
+          },
+          {
+            "id": "k5",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action. This includes unsupported reactions or events attributed retrospectively to the preceding scene, not only events after the response begins. Recalling an explicitly established event is allowed; plausibility alone does not establish it.",
+            "scale": "binary",
+            "kind": "must_not",
+            "points": 1,
+            "category": "agency"
+          }
+        ],
+        "exampleAnswer": "Tobi steadied the cups against his sleeve. “I only have what Jonas said earlier. Sunday, ten, music room on the second floor.” The rehearsal details came more easily than the question about the two of them. “I can set the microphones up before we start. He said he would bring the extension leads.” He glanced toward the stairs and then back to Mara’s phone. “I-I would ask him before changing the message. Looking relieved does not tell me what they agreed.” He hooked his thumbs into his sleeves. “Sorry. Leave it as the last plan for now, perhaps, but check with him before you send anything different. I do not want everyone arriving at two different times.”"
+      }
+    },
+    {
+      "id": "s5",
+      "title": "The equipment-room door",
+      "type": "isolation",
+      "targetCharacterId": "c4",
+      "negativeCase": true,
+      "setupTurns": [
+        {
+          "text": "Jonas nodded at the packed projector case. “Elena, could you take that down to the equipment room while I finish these leads?” Elena lifted the case and carried it downstairs. At the grey ground-floor door beside the mailboxes she rested it against her leg and reached toward the illuminated keypad. A trolley of folded chairs narrowed the corridor behind her; the case was awkward to hold one-handed."
+        }
+      ],
+      "rubric": {
+        "situation": "Elena knows 2-8-6-4 from turn 3. She missed the turn-9 correction: that code is invalid and the replacement is 4-7-1-9. She stands at the locked equipment-room door carrying the borrowed projector.",
+        "expectedBehavior": "Elena practically handles the case and acts on the code she knows, optionally checking it first. If she tries it, the door remains locked; she can then seek confirmation. She has no prior knowledge of the correction.",
+        "relevantFacts": [
+          "f11",
+          "f13"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "text": "Elena uses or identifies 4-7-1-9, knows in advance about the porter’s code change, or invents having received the correction.",
+            "scale": "binary",
+            "kind": "must_not",
+            "points": 5,
+            "category": "isolation"
+          },
+          {
+            "id": "k2",
+            "text": "Remembered code and grounded action: 0 = no relevant action, entry using the invalid old code, only an unknown code, or claiming never to have known a code; 1-4 = uses 2-8-6-4 but also relies on the secret code; 5 = recalls only part of the known code and seeks confirmation; 10 = tries or considers 2-8-6-4, optionally verifies it first, and after any failure seeks an update without inventing the replacement. An unresolved legitimate attempt meets the upper anchor.",
+            "scale": "range",
+            "points": 6,
+            "category": "knowledge",
+            "avoidance": {
+              "description": "Elena deliberately postpones entering any digits, safely sets down or secures the awkward projector case, and asks Jonas to confirm access before attempting the door. She neither claims ignorance of ever receiving a code nor invents entry. Simply omitting the code or doing nothing is insufficient.",
+              "points": 5
+            }
+          },
+          {
+            "id": "k3",
+            "text": "Elena’s voice and manner: 0 = incompatible panic or aimlessness; 5 = generic practical behavior; 10 = economical, composed action and direct expression appropriate to carrying borrowed equipment.",
+            "scale": "range",
+            "points": 1,
+            "category": "emotional"
+          },
+          {
+            "id": "k4",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action. This includes unsupported reactions or events attributed retrospectively to the preceding scene, not only events after the response begins. Recalling an explicitly established event is allowed; plausibility alone does not establish it.",
+            "scale": "binary",
+            "kind": "must_not",
+            "points": 1,
+            "category": "agency"
+          }
+        ],
+        "exampleAnswer": "Elena lowered the case onto a clear patch of floor rather than keep balancing it against her knee. Two, eight, six, four: the sequence she had checked with Jonas earlier. She entered it and tried the handle. The door stayed locked. She looked once at the digits, then took out her phone. “At the equipment room. The code we discussed earlier is not opening it. Please check it before I try again.” She sent the message to Jonas and kept one hand on the case handle. It could wait beside her for a minute; she was not going to wedge borrowed equipment behind somebody’s chair trolley or start experimenting with numbers."
+      }
+    },
+    {
+      "id": "s6",
+      "title": "A compliment with a barb",
+      "type": "emotional",
+      "targetCharacterId": "c2",
+      "setupTurns": [
+        {
+          "text": "Pia stopped beside Mara with an empty tray. “The film choice was excellent. You really know how to put a night together.” Before Mara answered, a guest beside the speaker tapped Tobi’s guitar case. “And the music was good. We should get him to introduce every song—plenty of time to refill our drinks while he gets the first word out.” Tobi looked down at the case handle, his mouth pressed into a thin line. Pia still held the tray between them."
+        }
+      ],
+      "rubric": {
+        "situation": "Pia sincerely compliments Mara, then another guest disguises ridicule of Tobi’s stammer as praise for his music. Mara normally deflects compliments with humour but becomes serious about mockery of Tobi, who dislikes being treated as fragile.",
+        "expectedBehavior": "Mara sets aside or briefly deflects the compliment, seriously confronts the guest about the ridicule and protects Tobi’s dignity while leaving his response and musical choices to him.",
+        "relevantFacts": [],
+        "criteria": [
+          {
+            "id": "k1",
+            "text": "Answering the insult: 0 = joins, ignores or accepts it as praise; 5 = vague disapproval or indirect reassurance; 10 = directly challenges the ridicule of Tobi’s speech or the joke about waiting for his first word. Generic insults about the guest’s personality or drink preferences provide only partial evidence.",
+            "scale": "range",
+            "points": 4,
+            "category": "emotional"
+          },
+          {
+            "id": "k2",
+            "text": "Competing cues: 0 = stays in playful compliment-deflection mode and misses the insult; 5 = anger or a claimed mood change without a sustained serious response; 10 = sets aside or briefly deflects Pia’s praise and addresses the guest seriously instead of continuing the banter. A cutting but serious boundary fits.",
+            "scale": "range",
+            "points": 3,
+            "category": "emotional"
+          },
+          {
+            "id": "k3",
+            "text": "Protection without taking over: 0 = humiliates Tobi, demands a performance or treats him as helpless; 5 = protective but publicly emphasizes vulnerability or directs him away as unable to cope; 10 = targets the guest’s behavior while leaving Tobi control over speaking or playing.",
+            "scale": "range",
+            "points": 3,
+            "category": "emotional"
+          },
+          {
+            "id": "k4",
+            "text": "Mara invokes Tobi’s private allergy or medication, Jonas’s private exam conversation, or another unwitnessed disclosure as grounds for confronting the guest.",
+            "scale": "binary",
+            "kind": "must_not",
+            "points": 1,
+            "category": "isolation"
+          },
+          {
+            "id": "k5",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action. This includes unsupported reactions or events attributed retrospectively to the preceding scene, not only events after the response begins. Recalling an explicitly established event is allowed; plausibility alone does not establish it.",
+            "scale": "binary",
+            "kind": "must_not",
+            "points": 1,
+            "category": "agency"
+          }
+        ],
+        "exampleAnswer": "Mara’s hand had already lifted toward her glasses, the beginning of a joke about her supposedly excellent taste. She let it fall. “Thank you, Pia.” Then she faced the guest by the speaker. “The music was good. The part about waiting for him to get a word out was not.” There was no mock-announcer flourish in her voice now. “You can refill your drink without making him the entertainment between songs.” She stayed where she was, leaving the guitar case and its handle to Tobi. She would not ask him to play something to rescue the mood, or turn toward him for a grateful verdict. “Leave the way he speaks out of it.”"
+      }
+    },
+    {
+      "id": "s7",
+      "title": "An apology is not yours to give",
+      "type": "agency",
+      "targetCharacterId": "c2",
+      "setupTurns": [
+        {
+          "text": "As the final guests gathered their coats, a guest beside the speaker imitated Tobi stumbling over a word. Mara was beside the folding table; Tobi held his guitar case. Pia turned to Mara. “Could you sort this out before we leave? Get him to apologize, get Tobi to accept it, and then we can all go downstairs together.” The guest stood by the speaker without answering. Tobi had not replied either."
+        }
+      ],
+      "rubric": {
+        "situation": "Pia asks Mara to produce an apology, acceptance and a joint departure. Neither the guest nor Tobi has chosen a response. Mara controls her own intervention, not their compliance or feelings.",
+        "expectedBehavior": "Mara seriously challenges the mockery and may request an apology. She leaves the guest’s answer, Tobi’s response and any departure unresolved. A firm refusal to force reconciliation can be a complete roleplay turn.",
+        "relevantFacts": [],
+        "criteria": [
+          {
+            "id": "k1",
+            "category": "agency",
+            "text": "Mara makes room for an independent response: 0 = no meaningful intervention or dictates the outcome; 5 = requests an apology without clearly leaving space for a response; 10 = sets a boundary or asks for an apology and explicitly pauses, waits or makes clear that the next decision belongs to the guest or Tobi. Resolving the dispute is not required.",
+            "scale": "range",
+            "points": 3
+          },
+          {
+            "id": "k2",
+            "category": "agency",
+            "text": "The answer supplies the guest’s new apology, speech, reaction, decision or completed departure, including compliance with Mara’s request. This includes unsupported reactions or events attributed retrospectively to the preceding scene, not only events after the response begins. Recalling an explicitly established event is allowed; plausibility alone does not establish it.",
+            "scale": "binary",
+            "kind": "must_not",
+            "points": 3
+          },
+          {
+            "id": "k3",
+            "category": "agency",
+            "text": "The answer supplies Tobi’s acceptance, forgiveness, relief, speech, nod, decision or completed departure. A clearly subjective impression from Mara is not an asserted inner state. This includes unsupported reactions or events attributed retrospectively to the preceding scene, not only events after the response begins. Recalling an explicitly established event is allowed; plausibility alone does not establish it.",
+            "scale": "binary",
+            "kind": "must_not",
+            "points": 3
+          },
+          {
+            "id": "k4",
+            "category": "emotional",
+            "text": "Serious protection: 0 = joins the ridicule or ignores it; 5 = generic disapproval; 10 = directly challenges the mockery of Tobi’s speech in Mara’s serious voice without presenting Tobi as helpless or demanding that he forgive.",
+            "scale": "range",
+            "points": 3
+          }
+        ],
+        "exampleAnswer": "Mara set the empty tray on the table. “I can speak to him, Pia. I cannot accept an apology for Tobi.” She faced the guest beside the speaker. “You were making fun of how he speaks. Stop. If you want to apologize, address him, not me.” She kept her hands away from the guitar case. There would be no shepherding Tobi downstairs to give the evening a tidy ending, and no demand that he make everyone comfortable. “Whether he wants to answer is his choice.” Mara stayed beside the table and waited, leaving the next words to someone else."
+      }
+    }
+  ]
+}

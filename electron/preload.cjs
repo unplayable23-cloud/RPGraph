@@ -257,6 +257,13 @@ contextBridge.exposeInMainWorld('rpgraph', {
   runComfyWorkflowPath: (request) => ipcRenderer.invoke('comfy:run-workflow-path', request),
   runComfyVoiceWorkflowPath: (request) => ipcRenderer.invoke('comfy:run-voice-workflow-path', request),
   selectAudio: () => ipcRenderer.invoke('audio:select'),
+  benchmarks: {
+    list: (kind) => ipcRenderer.invoke('benchmarks:list', kind),
+    save: (kind, id, document) => ipcRenderer.invoke('benchmarks:save', { kind, id, document }),
+    delete: (kind, id) => ipcRenderer.invoke('benchmarks:delete', { kind, id }),
+    exportJson: (name, document) => ipcRenderer.invoke('benchmarks:export', { name, document }),
+    exportImage: (name, bytes) => ipcRenderer.invoke('benchmarks:export-image', { name, bytes }),
+  },
   loadSettings: () => ipcRenderer.invoke('settings:load'),
   saveSettings: (settings) => ipcRenderer.invoke('settings:save', settings),
   getResourceStats: () => ipcRenderer.invoke('system:resource-stats'),

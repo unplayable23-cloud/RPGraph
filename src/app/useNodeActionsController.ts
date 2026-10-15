@@ -71,7 +71,8 @@ type UseNodeActionsControllerOptions = {
   edges: Edge[];
   setNodes: Dispatch<SetStateAction<WorkflowNode[]>>;
   setEdges: Dispatch<SetStateAction<Edge[]>>;
-  setDefaultConnectionId: (connectionId: string) => void;
+  /** Stores a node's model choice globally for every workflow. */
+  assignNodeModel: (nodeType: WorkflowNodeData['nodeType'], connectionId: string) => void;
   settingsValueDefinitions: SettingsValueDefinition[];
   settingsValueDefinitionsRef: { current: SettingsValueDefinition[] };
   createId: () => string;
@@ -110,7 +111,7 @@ export function useNodeActionsController({
   edges,
   setNodes,
   setEdges,
-  setDefaultConnectionId,
+  assignNodeModel,
   settingsValueDefinitions,
   settingsValueDefinitionsRef,
   createId,
@@ -145,8 +146,8 @@ export function useNodeActionsController({
 }: UseNodeActionsControllerOptions) {
   function changePromptConnection(nodeId: string, value: string) {
     const node = nodesRef.current.find((entry) => entry.id === nodeId);
-    if (node?.data.nodeType !== 'input' && node?.data.nodeType !== 'output') {
-      setDefaultConnectionId(value);
+    if (node) {
+      assignNodeModel(node.data.nodeType, value);
     }
     setNodes((currentNodes) =>
       currentNodes.map((node) =>

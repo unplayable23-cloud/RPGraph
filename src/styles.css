@@ -2862,12 +2862,15 @@ input[type="radio"]:focus-visible {
   gap: 12px;
 }
 
+/* Bare control: the track and thumb draw the slider, not the option-field input box. */
 .option-range-row input[type="range"] {
   appearance: none;
   width: 100%;
-  height: 6px;
+  height: 16px;
+  padding: 0;
+  border: 0;
   border-radius: 999px;
-  background: rgba(148, 170, 214, 0.16);
+  background: transparent;
   cursor: pointer;
 }
 
@@ -2888,30 +2891,26 @@ input[type="radio"]:focus-visible {
   width: 16px;
   height: 16px;
   margin-top: -5px;
-  border: 1px solid rgba(190, 212, 255, 0.55);
+  border: 2px solid #0c111a;
   border-radius: 50%;
-  background: linear-gradient(180deg, #8fb4f0, #5f86d0);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 0 10px rgba(92, 132, 214, 0.45);
+  background: linear-gradient(180deg, #7aa2e8, #5677b8);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
   transition: box-shadow 0.18s ease;
 }
 
 .option-range-row input[type="range"]:hover:not(:disabled)::-webkit-slider-thumb {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 0 16px rgba(122, 162, 232, 0.7);
+    0 1px 4px rgba(0, 0, 0, 0.5),
+    0 0 10px rgba(92, 132, 214, 0.45);
 }
 
 .option-range-row input[type="range"]::-moz-range-thumb {
   width: 16px;
   height: 16px;
-  border: 1px solid rgba(190, 212, 255, 0.55);
+  border: 2px solid #0c111a;
   border-radius: 50%;
-  background: linear-gradient(180deg, #8fb4f0, #5f86d0);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 0 10px rgba(92, 132, 214, 0.45);
+  background: linear-gradient(180deg, #7aa2e8, #5677b8);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 
 .option-range-row input[type="range"]::-moz-range-progress {
@@ -14593,6 +14592,283 @@ button.message-timeline-row.phone:focus-visible {
   flex: none;
 }
 
+/* Preset editing and detailed global assignments share a compact view switch. */
+.connection-dialog .dialog-header > .providers-tab-switch {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
+  margin-right: 14px;
+  padding: 3px;
+  border: 1px solid rgba(148, 163, 184, 0.09);
+  border-radius: 12px;
+  background: rgba(2, 3, 6, 0.28);
+}
+
+.providers-tab-switch button {
+  padding: 7px 14px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: #8d9bb5;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.providers-tab-switch button:hover {
+  color: var(--soft-white);
+}
+
+.providers-tab-switch button.active {
+  color: var(--soft-white);
+  border-color: rgba(122, 162, 232, 0.45);
+  background: linear-gradient(180deg, #34476a, #233150);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.13);
+}
+
+.provider-tier-badge {
+  flex: none;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(122, 162, 232, 0.12);
+  color: #a8bfe5;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.model-assignment-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 23px 22px;
+}
+
+.model-assignment-intro {
+  margin: 0;
+  color: #8292ae;
+  font-size: 12px;
+}
+
+.model-assignment-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.model-tier {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.09);
+  border-radius: 14px;
+  background: rgba(148, 170, 214, 0.035);
+}
+
+.model-tier-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 16px 14px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+}
+
+.model-tier-main .model-tier-header {
+  background: radial-gradient(ellipse 90% 100% at 0% 0%, rgba(138, 115, 201, 0.16), transparent 70%);
+}
+
+.model-tier-helper .model-tier-header {
+  background: radial-gradient(ellipse 90% 100% at 0% 0%, rgba(122, 162, 232, 0.12), transparent 70%);
+}
+
+.model-tier-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.model-tier-title {
+  color: var(--soft-white);
+  font-size: 15px;
+  font-weight: 750;
+}
+
+.model-tier-count {
+  color: #66738c;
+  font-size: 11px;
+}
+
+.model-tier-header p {
+  margin: 0 0 6px;
+  color: #8292ae;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.model-tier-label {
+  color: #536079;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+}
+
+.model-slot-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+}
+
+.model-slot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(170px, 46%);
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+
+.model-slot:hover {
+  background: rgba(148, 170, 214, 0.05);
+}
+
+.model-slot.overridden {
+  box-shadow: inset 3px 0 0 #7aa2e8;
+  background: rgba(122, 162, 232, 0.07);
+}
+
+.model-slot-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.model-slot-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #dbe3f2;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.model-slot-active {
+  padding: 1px 6px;
+  border: 1px solid rgba(86, 217, 154, 0.26);
+  border-radius: 999px;
+  color: #9fdcbc;
+  background: rgba(86, 217, 154, 0.07);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.model-slot-description {
+  overflow: hidden;
+  color: #66738c;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-assignment-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.model-tier-media .model-tier-header {
+  background: radial-gradient(ellipse 90% 100% at 0% 0%, rgba(86, 217, 154, 0.08), transparent 70%);
+}
+
+.model-slot-select {
+  display: flex;
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+.model-slot-select > .node-custom-select-container {
+  width: 100%;
+}
+
+.model-change-button {
+  padding: 2px 0;
+  border: 0;
+  color: #7aa2e8;
+  background: none;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgba(122, 162, 232, 0.45);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.model-change-button:hover,
+.model-change-button:focus-visible {
+  color: #a9c3f2;
+  text-decoration-color: currentColor;
+}
+
+.model-choice-open {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.model-choice-open > :first-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.model-choice-close {
+  display: inline-flex;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  color: #8d9bb5;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+}
+
+.model-choice-close:hover {
+  border-color: rgba(232, 112, 112, 0.35);
+  color: #d9b3b6;
+  background: rgba(232, 112, 112, 0.08);
+}
+
+.connection-dialog-left .dialog-actions,
+.connection-dialog-left .dialog-action-group {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.connection-dialog-left .dialog-actions button {
+  white-space: nowrap;
+}
+
+@media (max-width: 980px) {
+  .model-assignment-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
 .options-dialog {
   -webkit-app-region: no-drag;
   width: min(820px, calc(100vw - 40px));
@@ -14823,6 +15099,19 @@ button.message-timeline-row.phone:focus-visible {
 
 .deep-dialog .saved-chat-row.selected .saved-file-summary small {
   color: #8d9bb5;
+}
+
+/* Optional workflow summary: one line, cut with an ellipsis when too long. */
+.deep-dialog .saved-file-summary:has(.saved-file-description) {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.deep-dialog .saved-file-summary .saved-file-description {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Type labels read as tinted text, like the app labels in the RP column. */
@@ -21683,6 +21972,20 @@ button.message-timeline-row.phone:focus-visible {
   background: rgba(245, 185, 107, 0.12);
 }
 
+.preset-tabs .provider-health-dot {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: currentColor;
+}
+
+.preset-tabs .provider-health-dot::before {
+  content: none;
+}
+
 .preset-tabs button.active {
   color: #f0eaff;
   border-color: rgba(138, 115, 201, 0.62);
@@ -23618,6 +23921,20 @@ button.message-timeline-row.phone:focus-visible {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 0 10px rgba(232, 112, 112, 0.08);
+}
+
+/* Positive confirm actions: the recommended choice in a confirm dialog. */
+.storybook-confirm-dialog.deep-dialog .storybook-confirm-actions button.positive:not(.inspect-button) {
+  border-color: rgba(86, 217, 154, 0.26);
+  color: #9fdcbc;
+  background: rgba(86, 217, 154, 0.07);
+}
+
+.storybook-confirm-dialog.deep-dialog .storybook-confirm-actions button.positive:not(.inspect-button):hover {
+  border-color: #56d99a;
+  color: var(--soft-white);
+  background: rgba(86, 217, 154, 0.15);
+  box-shadow: 0 0 10px rgba(86, 217, 154, 0.12);
 }
 
 /* Provider tabs and the type list. */
@@ -28961,8 +29278,8 @@ body:has(.dialog-backdrop.text-effect-preview) .dialog-backdrop {
   visibility: visible;
   /* Dark halo keeps the bare slider readable over chat text. */
   box-shadow:
-    0 0 0 9px rgba(8, 12, 20, 0.82),
-    0 0 0 10px rgba(122, 162, 232, 0.35);
+    0 0 0 4px rgba(8, 12, 20, 0.82),
+    0 0 0 5px rgba(122, 162, 232, 0.35);
 }
 
 .text-effect-options {
@@ -29700,6 +30017,9 @@ body:has(.dialog-backdrop.text-effect-preview) .dialog-backdrop {
   z-index: 13;
   inset: 0;
   pointer-events: none;
+  /* Keep the full-window noise and gradients on a stable composited layer
+     instead of repainting them with neighboring hover controls. */
+  transform: translateZ(0);
   /* Dark gradients band on 8-bit displays. Three measures counter that: the
      noise layer on top varies red, green and blue independently, the glow
      layers use slightly different blue hues so the channels step at different
@@ -30187,7 +30507,21 @@ body:has(.dialog-backdrop.text-effect-preview) .dialog-backdrop {
   flex-direction: column;
   align-items: center;
   gap: 18px;
-  transform: translateY(-50%);
+  /* Keep hover repaints separate from the backdrop and the tablet's filters.
+     Do not use paint containment here: badges and hints extend past the rail. */
+  transform: translate3d(0, -50%, 0);
+}
+
+/* Temporary flicker diagnostic: keep side controls static during hover,
+   including descendant and pseudo-element animations such as the run ring. */
+.studio.big-screen-active :is(.big-screen-sidebar, .big-screen-rail, .edge-character-picker),
+.studio.big-screen-active :is(.big-screen-sidebar, .big-screen-rail, .edge-character-picker) *,
+.studio.big-screen-active :is(.big-screen-sidebar, .big-screen-rail, .edge-character-picker)::before,
+.studio.big-screen-active :is(.big-screen-sidebar, .big-screen-rail, .edge-character-picker)::after,
+.studio.big-screen-active :is(.big-screen-sidebar, .big-screen-rail, .edge-character-picker) *::before,
+.studio.big-screen-active :is(.big-screen-sidebar, .big-screen-rail, .edge-character-picker) *::after {
+  animation: none !important;
+  transition: none !important;
 }
 
 .big-screen-rail-group {
@@ -30198,11 +30532,12 @@ body:has(.dialog-backdrop.text-effect-preview) .dialog-backdrop {
   padding: 8px;
   border: 1px solid rgba(148, 163, 184, 0.1);
   border-radius: 999px;
-  background: rgba(13, 19, 31, 0.72);
+  /* No backdrop-filter: only the static backdrop lies behind the rail, and a
+     blur layer repainting on button hover made other GPU layers flicker. */
+  background: rgba(13, 19, 31, 0.86);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.04),
     0 10px 30px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(10px);
 }
 
 .big-screen-rail-button {
@@ -30439,6 +30774,14 @@ body:has(.dialog-backdrop.text-effect-preview) .dialog-backdrop {
 .phone-tablet-screen {
   border-radius: 24px;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7);
+}
+
+/* A stacking context (including isolation: isolate) alone is not a backdrop
+   root. Limit phone glass filters to the opaque screen so rail hover changes
+   cannot invalidate their backdrop through the full-window noise layer.
+   Keep this root stable for the lifetime of the tablet, not only on hover. */
+.studio.big-screen-active .chat-drawer.big-screen-tablet .chat-panel {
+  will-change: opacity;
 }
 
 .phone-tablet-stage {

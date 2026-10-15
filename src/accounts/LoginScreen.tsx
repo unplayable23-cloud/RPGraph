@@ -9,6 +9,8 @@ type LoginScreenProps = {
   mode: 'loading' | 'setup' | 'create' | 'login';
   accounts: { username: string }[];
   busy: boolean;
+  /** The workspace is assembling behind the screen; the screen covers it and then fades out. */
+  handoff?: 'covering' | 'leaving';
   error: string;
   onCreateAccount: () => void;
   onContinueWithoutAccount: () => void;
@@ -45,7 +47,7 @@ export function LoginScreen(props: LoginScreenProps) {
   }
 
   return (
-    <main className="login-screen">
+    <main className={`login-screen${props.handoff ? ` is-handoff${props.handoff === 'leaving' ? ' is-leaving' : ''}` : ''}`}>
       <header className="login-titlebar">
         <span>RPGraph Studio</span>
         <div className="login-window-controls" aria-label="Window controls">

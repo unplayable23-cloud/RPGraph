@@ -1,5 +1,5 @@
 /* This locked entry view deliberately uses neutral, theme-independent colors. */
-body:has(.login-screen) {
+body:has(.login-screen:not(.is-handoff)) {
   min-width: 0;
 }
 
@@ -16,6 +16,7 @@ body:has(.login-screen) {
   position: fixed;
   inset: 0;
   z-index: 1000;
+  transition: opacity 180ms ease;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   overflow: auto;
@@ -340,3 +341,7 @@ body:has(.login-screen) {
     padding: 62px 16px 24px;
   }
 }
+
+/* After sign-in the workspace assembles underneath; stay above its dialogs until it is ready. */
+.login-screen.is-handoff { z-index: 2147482000; }
+.login-screen.is-leaving { opacity: 0; pointer-events: none; }

@@ -474,7 +474,6 @@ type WorkflowNodeCommonFields = {
   noteText?: string;
   noteFontSize?: number;
   groupTitle?: string;
-  phoneAppsNotesConnectionId?: string;
 };
 
 export type AutoTurnInstructionKey =
@@ -1000,6 +999,8 @@ export type SavedFileSummary = {
   envelopeFormatVersion?: string;
   formatVersion?: string;
   workflowFormatVersion?: string;
+  /** Optional one-line workflow summary from the file's `description` field. */
+  description?: string;
   latestTurnNumber?: number;
   characterName?: string;
   storage?: 'files' | 'characters' | 'npc-characters' | 'account-npc-characters';
@@ -1052,6 +1053,7 @@ export type AppSettings = {
     dialogueVoiceMode?: DialogueVoiceMode;
     dialogueNarratorProviderId?: string;
     dialogueCloneVoiceProviderId?: string;
+    modelAssignments?: import('./llm/modelAssignments').ModelAssignments;
     phoneDesktopLayout?: PhoneDesktopLayout;
     phoneDesktopIconSize?: PhoneDesktopIconSize;
     phoneStatusBarEnabled?: boolean;

@@ -1,3 +1,4 @@
+import { useModelAssignmentContext } from '../llm/ModelAssignmentContext';
 import { AssistantComposer } from './AssistantComposer';
 import { isTextGenerationConnection } from '../llm/textProvider';
 import { isImageGenerationConnection } from '../images/providers';
@@ -480,11 +481,11 @@ export function CustomNodeAssistantDialog({
   const [viewMode, setViewMode] = useState<'ui' | 'code' | 'edit'>('ui');
   const llmConnections = connections.filter((connection) => isTextGenerationConnection(connection, providerHealthById[connection.id]));
   const fallbackConnectionId = defaultConnectionId || llmConnections[0]?.id || '';
-  const [selectedConnectionId, setSelectedConnectionId] = useState(
-    [node.data.connectionId, fallbackConnectionId].find((connectionId) =>
-      connectionId && llmConnections.some((connection) => connection.id === connectionId),
-    ) ?? fallbackConnectionId,
-  );
+  const modelAssignment = useModelAssignmentContext();
+  const selectedConnectionId = [modelAssignment.assistantConnectionId, fallbackConnectionId].find((connectionId) =>
+    connectionId && llmConnections.some((connection) => connection.id === connectionId),
+  ) ?? fallbackConnectionId;
+  const setSelectedConnectionId = modelAssignment.assignAssistantConnection;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCheckingSecurity, setIsCheckingSecurity] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);

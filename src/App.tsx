@@ -4,7 +4,9 @@ import { getAccountPassword } from './accounts/accountSession';
 import { npcSaveDestination } from './characters/librarySummary';
 import { useUserQuestion } from './app/useUserQuestion';
 import { imageModelContext } from './images/loraCompatibility';
-import { supportsImageGenerationReferences } from './images/providers';
+import { isImageGenerationConnection, supportsImageGenerationReferences } from './images/providers';
+import { ModelAssignmentContext, type ModelAssignmentContextValue } from './llm/ModelAssignmentContext';
+import type { MediaModelRow } from './dialogs/ModelAssignmentPanel';
 import { imageReferenceAttachments } from './images/references';
 import { isComfyImageConnection } from './comfy/connectionRole';
 import { needsOpeningMessageSync } from './chat/openingMessage';
@@ -187,6 +189,7 @@ import {
   workflowSnapshotFromGraph,
 } from './app/workflowSnapshot';
 import { hydrateLoadedWorkflow, type HydratedWorkflow } from './app/workflowHydration';
+import { workspaceReady } from './app/startupSplash';
 import {
   lastMessage,
   narratorCharacterId,
@@ -299,6 +302,17 @@ import {
   isOpenRouterConnection,
 } from './llm/providerKind';
 import { TextMetricsApi } from './llm/tokenMetrics';
+import {
+  assignedNodeConnectionPatch,
+  assignSlotConnection,
+  assignTierConnection,
+  assistantsModelSlotKey,
+  modelSlotForNode,
+  resolveSlotConnectionId,
+  resolveTierConnectionId,
+  type ModelAssignments,
+  type ModelTier,
+} from './llm/modelAssignments';
 import { encodedDataUrlBytes, normalizeImageAttachment } from './utils/imageNormalization';
 import { NodeActionsContext } from './nodes/NodeActionsContext';
 import type { OutputFormatHelpKind } from './nodes/output/formatHelp';
@@ -349,6 +363,7 @@ import { useNodePalette } from './app/useNodePalette';
 import { useRunLifecycle } from './app/useRunLifecycle';
 import { useProviderConnections } from './app/useProviderConnections';
 import { useNodeLlmApi } from './app/useNodeLlmApi';
+import { BenchmarkDialog } from './benchmarks/BenchmarkDialog';
 import { useRuntimeNodePatching } from './app/useRuntimeNodePatching';
 import { useNodeActionsController } from './app/useNodeActionsController';
 import { useRoleplayPanelRuntime } from './app/useRoleplayPanelRuntime';
@@ -533,11 +548,11 @@ function displayStorybookName(
   }
 }
 
-const assistantConnectionStorageKey = 'rpgraph.assistantConnectionId';
+const legacyAssistantConnectionStorageKey = 'rpgraph.assistantConnectionId';
 
-function loadAssistantConnectionId() {
+function loadLegacyAssistantConnectionId() {
   try {
-    return window.localStorage.getItem(assistantConnectionStorageKey) || undefined;
+    return window.localStorage.getItem(legacyAssistantConnectionStorageKey) || undefined;
   } catch {
     return undefined;
   }
@@ -820,6 +835,8 @@ function App() {
     setPhoneNotificationSwitchHintSeen,
     defaultCharacterExportDestination,
     setDefaultCharacterExportDestination,
+    modelAssignments,
+    setModelAssignments,
   } = useAppSettings();
   const {
     appliedUiScale,
@@ -838,6 +855,54 @@ function App() {
   function firstLlmConnection(connectionsToSearch = connections) {
     return connectionsToSearch.find(isLlmConnection) ?? defaultConnection;
   }
+  const llmConnectionIds = useMemo(
+    () => new Set(connections.filter(isLlmConnection).map((connection) => connection.id)),
+    [connections],
+  );
+  const modelFallbackConnectionId = llmConnectionIds.has(defaultConnectionId)
+    ? defaultConnectionId
+    : firstLlmConnection().id;
+  const assistantConnectionId = resolveSlotConnectionId(
+    modelAssignments,
+    assistantsModelSlotKey,
+    llmConnectionIds,
+    modelFallbackConnectionId,
+  );
+  const assignModelSlot = useCallback((key: string, connectionId: string | undefined) => {
+    setModelAssignments((current) =>
+      assignSlotConnection(current, key, connectionId, llmConnectionIds, modelFallbackConnectionId),
+    );
+  }, [llmConnectionIds, modelFallbackConnectionId, setModelAssignments]);
+  const assignNodeModel = useCallback((nodeType: WorkflowNodeData['nodeType'], connectionId: string) => {
+    const slot = modelSlotForNode(nodeType);
+    if (slot) {
+      assignModelSlot(slot.key, connectionId);
+    }
+  }, [assignModelSlot]);
+  const assignModelTier = useCallback((tier: ModelTier, connectionId: string, clearOverrides = true) => {
+    setModelAssignments((current) => {
+      // Pin both tiers first so changing one never moves the other through the shared fallback.
+      const pinned: ModelAssignments = {
+        ...current,
+        main: resolveTierConnectionId(current, 'main', llmConnectionIds, modelFallbackConnectionId),
+        helper: resolveTierConnectionId(current, 'helper', llmConnectionIds, modelFallbackConnectionId),
+      };
+      return assignTierConnection(pinned, tier, connectionId, clearOverrides);
+    });
+    if (tier === 'main') {
+      setDefaultConnectionId(connectionId);
+    }
+  }, [llmConnectionIds, modelFallbackConnectionId, setDefaultConnectionId, setModelAssignments]);
+  const activeModelSlotKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const node of nodeViewNodes) {
+      const slot = modelSlotForNode(node.data.nodeType);
+      if (slot) {
+        keys.add(slot.key);
+      }
+    }
+    return keys;
+  }, [nodeViewNodes]);
   const connectionHasVision = useCallback((connectionId?: string) => {
     const connection = connections.find(
       (entry) => entry.id === (connectionId ?? defaultConnectionId),
@@ -928,6 +993,7 @@ function App() {
   });
   const [characterDropdownOpen, setCharacterDropdownOpen] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
+  const [showBenchmarks, setShowBenchmarks] = useState(false);
   const [textDialogNodeId, setTextDialogNodeId] = useState<string | null>(null);
   const [textDialogView, setTextDialogView] =
     useState<
@@ -945,9 +1011,6 @@ function App() {
   const [storybookEditorNodeId, setStorybookEditorNodeId] = useState<string | null>(null);
   const [nodeAssistantNodeId, setNodeAssistantNodeId] = useState<string | null>(null);
   const [nodeAssistantHistories, setNodeAssistantHistories] = useState<Record<string, AssistantChatMessage[]>>({});
-  const [assistantConnectionId, setAssistantConnectionId] = useState<string | undefined>(
-    loadAssistantConnectionId,
-  );
   const [workflowAssistantOpen, setWorkflowAssistantOpen] = useState(false);
   const [workflowAssistantMessages, setWorkflowAssistantMessages] = useState<AssistantChatMessage[]>([]);
   const [outputFormatHelpKind, setOutputFormatHelpKind] =
@@ -1372,7 +1435,7 @@ function App() {
     loadLlamaCppModel,
     unloadLlamaCppModels,
     unloadAllProviderModelsForClose,
-    applyConnectionToAllNodes,
+    applyConnectionToModelTier,
     checkProviderConnection,
     checkProviderConnectionById,
     loadCharacterComfyLoras,
@@ -1392,9 +1455,8 @@ function App() {
     setDefaultConnectionId,
     settingsLoadComplete,
     isRunning,
-    nodesRef,
-    setNodes,
     notifySystem,
+    onAssignModelTier: assignModelTier,
   });
   const narratorProviderOptions = connections.flatMap((connection) => {
     const status = providerHealthById[connection.id]?.status ?? 'unknown';
@@ -1429,6 +1491,59 @@ function App() {
   )
     ? dialogueCloneVoiceProviderId
     : cloneVoiceProviderOptions[0]?.value ?? '';
+  const imageProviderOptions = connections
+    .filter((connection) => isImageGenerationConnection(connection, providerHealthById[connection.id]))
+    .map((connection) => ({
+      value: connection.id,
+      label: connection.label,
+      status: providerHealthById[connection.id]?.status ?? 'unknown',
+    }));
+  const resolvedImageProviderId = imageProviderOptions.some(
+    (option) => option.value === modelAssignments.image,
+  )
+    ? modelAssignments.image ?? ''
+    : imageProviderOptions[0]?.value ?? '';
+  const assignImageConnection = useCallback((connectionId: string) => {
+    setModelAssignments((current) =>
+      current.image === connectionId ? current : { ...current, image: connectionId },
+    );
+  }, [setModelAssignments]);
+  const assignAssistantConnection = useCallback(
+    (connectionId: string) => assignModelSlot(assistantsModelSlotKey, connectionId),
+    [assignModelSlot],
+  );
+  const modelAssignmentContext = useMemo<ModelAssignmentContextValue>(() => ({
+    assistantConnectionId,
+    imageConnectionId: resolvedImageProviderId,
+    assignAssistantConnection,
+    assignImageConnection,
+  }), [assistantConnectionId, resolvedImageProviderId, assignAssistantConnection, assignImageConnection]);
+  const mediaModelRows: MediaModelRow[] = [
+    {
+      key: 'image',
+      label: 'Image Generation',
+      description: 'Image assistant and generated pictures.',
+      options: imageProviderOptions,
+      value: resolvedImageProviderId,
+      onChange: assignImageConnection,
+    },
+    {
+      key: 'narrator',
+      label: 'Narrator Voice',
+      description: 'Reads narration aloud.',
+      options: narratorProviderOptions,
+      value: resolvedNarratorProviderId,
+      onChange: setDialogueNarratorProviderId,
+    },
+    {
+      key: 'character-voices',
+      label: 'Character Voices',
+      description: 'Clones character voices from samples.',
+      options: cloneVoiceProviderOptions,
+      value: resolvedCloneVoiceProviderId,
+      onChange: setDialogueCloneVoiceProviderId,
+    },
+  ];
   // A voice provider can be selectable in the Voice Playback dialog while its
   // setup is still incomplete (e.g. OpenRouter TTS without an API key). Surface
   // the health detail as a warning next to the provider picker.
@@ -1942,12 +2057,19 @@ function App() {
   }, [bigScreenWidth, bigScreenPhoneWidth]);
 
   useEffect(() => {
-    if (assistantConnectionId) {
-      window.localStorage.setItem(assistantConnectionStorageKey, assistantConnectionId);
-    } else {
-      window.localStorage.removeItem(assistantConnectionStorageKey);
+    // One-time migration of the former browser-local assistant preset into the global assignments.
+    if (!settingsLoadComplete) {
+      return;
     }
-  }, [assistantConnectionId]);
+    const legacyId = loadLegacyAssistantConnectionId();
+    if (!legacyId) {
+      return;
+    }
+    window.localStorage.removeItem(legacyAssistantConnectionStorageKey);
+    if (!modelAssignments.slots[assistantsModelSlotKey] && llmConnectionIds.has(legacyId)) {
+      queueMicrotask(() => assignModelSlot(assistantsModelSlotKey, legacyId));
+    }
+  }, [assignModelSlot, llmConnectionIds, modelAssignments, settingsLoadComplete]);
 
   useEffect(() => {
     function primeSounds() {
@@ -2003,39 +2125,48 @@ function App() {
       if (!connections.some((connection) => connection.id === defaultConnectionId && isLlmConnection(connection))) {
         setDefaultConnectionId(fallbackLlmConnection.id);
       }
-      if (settingsLoadComplete) {
-        setAssistantConnectionId((current) =>
-          current && connections.some((connection) => connection.id === current && isLlmConnection(connection))
-            ? current
-            : undefined,
-        );
-      }
-      setNodes((currentNodes) =>
-        currentNodes.map((node) =>
-          (node.data.nodeType === 'llm-prompt' ||
-            node.data.nodeType === 'llm-prompt-switch' ||
-            node.data.nodeType === 'input' ||
-            node.data.nodeType === 'history' ||
-            node.data.nodeType === 'output' ||
-            node.data.nodeType === 'rp-storybook' ||
-            node.data.nodeType === 'character-stats' ||
-            node.data.nodeType === 'context-compression') &&
-          !connections.some((connection) => connection.id === node.data.connectionId && isLlmConnection(connection))
-            ? {
-                ...node,
-                data: {
-                  ...node.data,
-                  connectionId: fallbackLlmConnection.id,
-                } as WorkflowNodeData,
-              }
-            : node,
-        ),
-      );
     });
     return () => {
       active = false;
     };
-  }, [connections, defaultConnectionId, settingsLoadComplete, setDefaultConnectionId, setNodes]);
+  }, [connections, defaultConnectionId, setDefaultConnectionId]);
+
+  useEffect(() => {
+    // Nodes always display the globally assigned presets; workflows do not own a provider choice.
+    const needsSync = nodes.some((node) =>
+      assignedNodeConnectionPatch(node.data, modelAssignments, llmConnectionIds, modelFallbackConnectionId),
+    );
+    if (!needsSync) {
+      return;
+    }
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) {
+        return;
+      }
+      setNodes((currentNodes) => {
+        let changed = false;
+        const nextNodes = currentNodes.map((node) => {
+          const patch = assignedNodeConnectionPatch(
+            node.data,
+            modelAssignments,
+            llmConnectionIds,
+            modelFallbackConnectionId,
+          );
+          if (!patch) {
+            return node;
+          }
+          changed = true;
+          return { ...node, data: { ...node.data, ...patch } as WorkflowNodeData };
+        });
+        return changed ? nextNodes : currentNodes;
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [llmConnectionIds, modelAssignments, modelFallbackConnectionId, nodes, setNodes]);
+
 
   useEffect(() => {
     // setMessages also reconciles contacts and publishes the live snapshot.
@@ -2755,7 +2886,7 @@ function App() {
     if (!settingsLoadComplete) {
       return;
     }
-    void openStartDialogAtStartup();
+    void openStartDialogAtStartup().finally(workspaceReady);
     // The start dialog opens on an empty workspace once settings are ready.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsLoadComplete]);
@@ -3335,7 +3466,8 @@ function App() {
   function prepareLoadedWorkflow(workflow: unknown, hydrateOpeningHistory = true) {
     return hydrateLoadedWorkflow({
       workflow,
-      defaultConnectionId: firstLlmConnection().id,
+      defaultConnectionId: modelFallbackConnectionId,
+      modelAssignments,
       connectionIds: new Set(connections.filter(isLlmConnection).map((connection) => connection.id)),
       hydrateOpeningHistory,
     });
@@ -3516,7 +3648,7 @@ function App() {
     edges,
     setNodes,
     setEdges,
-    setDefaultConnectionId,
+    assignNodeModel,
     settingsValueDefinitions,
     settingsValueDefinitionsRef,
     createId: uniqueId,
@@ -5765,6 +5897,7 @@ function App() {
   markUiEvent('app.render', { phase: 'bodyEnd' });
   return (
     <AccountLinkContext.Provider value={accountLinkContext}>
+    <ModelAssignmentContext.Provider value={modelAssignmentContext}>
     <div
       className={`studio node-text-${nodeTextSize}${glassDesignEnabled ? ' glass-design-active' : ''}${bigScreenMode ? ' big-screen-active' : ''}`}
       style={{
@@ -6991,7 +7124,7 @@ function App() {
           providerHealthById={providerHealthById}
           node={customNodeAssistantNode}
           connections={connections}
-          defaultConnectionId={defaultConnectionId}
+          defaultConnectionId={assistantConnectionId}
           messages={customNodeAssistant.messages}
           diagnostics={customNodeAssistant.diagnostics}
           onSubmit={customNodeAssistant.submitMessage}
@@ -7024,7 +7157,7 @@ function App() {
           providerHealthById={providerHealthById}
           defaultConnectionId={defaultConnectionId}
           preferredConnectionId={assistantConnectionId}
-          onPreferredConnectionChange={setAssistantConnectionId}
+          onPreferredConnectionChange={(connectionId) => assignModelSlot(assistantsModelSlotKey, connectionId)}
           resolveConnection={resolveConnection}
           messages={nodeAssistantMessages}
           setMessages={setNodeAssistantMessages}
@@ -7045,7 +7178,7 @@ function App() {
           providerHealthById={providerHealthById}
           defaultConnectionId={defaultConnectionId}
           preferredConnectionId={assistantConnectionId}
-          onPreferredConnectionChange={setAssistantConnectionId}
+          onPreferredConnectionChange={(connectionId) => assignModelSlot(assistantsModelSlotKey, connectionId)}
           resolveConnection={resolveConnection}
           messages={workflowAssistantMessages}
           setMessages={setWorkflowAssistantMessages}
@@ -7055,6 +7188,17 @@ function App() {
         />
       )}
 
+      {/* Rendered before the studio dialogs so Providers opens above it. */}
+      {showBenchmarks && (
+        <BenchmarkDialog
+          connections={connections}
+          providerHealthById={providerHealthById}
+          nodeLlm={nodeLlm}
+          estimatedTokenBytesPerToken={activeTokenEstimateBytesPerToken}
+          onOpenProviders={openConnectionManager}
+          onClose={() => setShowBenchmarks(false)}
+        />
+      )}
       <StudioDialogs
         textEffects={textEffects}
         onTextEffectsChange={setTextEffects}
@@ -7096,6 +7240,10 @@ function App() {
         minUiScale={minimumAllowedUiScale}
         maxUiScale={allowedUiScale}
         onCloseOptions={() => setShowOptions(false)}
+        onOpenBenchmarks={() => {
+          setShowOptions(false);
+          setShowBenchmarks(true);
+        }}
         accountActivationDisabled={isRunning}
         defaultCharacterExportDestination={defaultCharacterExportDestination}
         onDefaultCharacterExportDestinationChange={setDefaultCharacterExportDestination}
@@ -7390,7 +7538,13 @@ function App() {
         onUnloadOllamaModels={() => void unloadOllamaModels()}
         onLoadLlamaCppModel={() => void loadLlamaCppModel()}
         onUnloadLlamaCppModels={() => void unloadLlamaCppModels()}
-        onApplyConnectionToAllNodes={applyConnectionToAllNodes}
+        onApplyConnectionToModelTier={applyConnectionToModelTier}
+        modelAssignments={modelAssignments}
+        modelFallbackConnectionId={modelFallbackConnectionId}
+        activeModelSlotKeys={activeModelSlotKeys}
+        onAssignModelTier={assignModelTier}
+        onAssignModelSlot={assignModelSlot}
+        mediaModelRows={mediaModelRows}
         onSetNarratorOnlyProvider={setDialogueNarratorProviderId}
       />
       {showSystemLog && (
@@ -7405,7 +7559,7 @@ function App() {
         />
       )}
       {showCharacterAssistant && (
-        <CharacterAssistantDialog providerHealthById={providerHealthById} referenceCharacters={npcParticipants.registry().characters.map((entry) => entry.character)} initialEntry={characterAssistantEntry} nodeLlm={nodeLlm} connections={connections} defaultConnectionId={defaultConnectionId}
+        <CharacterAssistantDialog providerHealthById={providerHealthById} referenceCharacters={npcParticipants.registry().characters.map((entry) => entry.character)} initialEntry={characterAssistantEntry} nodeLlm={nodeLlm} connections={connections} defaultConnectionId={assistantConnectionId}
           requiredPassword={workspacePassword}
           defaultExportDestination={defaultCharacterExportDestination}
           rpBusy={isRunning}
@@ -7528,6 +7682,7 @@ function App() {
       )}
       <UiRenderMark name="dialogs.end" />
     </div>
+    </ModelAssignmentContext.Provider>
     </AccountLinkContext.Provider>
   );
 }

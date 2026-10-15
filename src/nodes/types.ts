@@ -1,3 +1,4 @@
+import type { ModelAssignments } from '../llm/modelAssignments';
 import type { ComponentType } from 'react';
 import type { Edge, NodeProps, XYPosition } from '@xyflow/react';
 import type { NodeLlmApi } from '../llm/NodeLlmApi';
@@ -39,6 +40,7 @@ export type CreateNodeContext = {
 };
 
 export type HydrateContext = {
+  modelAssignments?: ModelAssignments;
   defaultConnectionId: string;
   connectionIds: Set<string>;
 };

@@ -24,6 +24,12 @@ describe('workflow format metadata', () => {
       workflowFormatVersion: currentWorkflowFormatVersion,
       compatible: true,
     });
+    assert.equal(
+      workflowMetadata({ ...currentWorkflow, description: '  For local models.  ' }).description,
+      'For local models.',
+    );
+    assert.equal('description' in workflowMetadata({ ...currentWorkflow, description: ' ' }), false);
+    assert.equal('description' in workflowMetadata({ ...currentWorkflow, description: 42 }), false);
     assert.equal(workflowMetadata({ ...currentWorkflow, format: 'other' }).compatible, false);
     assert.equal(workflowMetadata({ ...currentWorkflow, formatVersion: '999.0' }).compatible, false);
     assert.deepEqual(workflowMetadata({}), {

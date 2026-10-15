@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ComponentProps, ContextType, SetStateAction } from 'react';
+import type { ComponentProps, ContextType, ReactElement, SetStateAction } from 'react';
 import { AppEntry } from './AppEntry';
 import { LoginScreen } from './accounts/LoginScreen';
 import { AccountControlsContext } from './accounts/accountControls';
+import { workspaceReady } from './app/startupSplash';
 import { getAccountPassword, setAccountSession } from './accounts/accountSession';
 
 vi.mock('./App', () => ({ default: () => null }));
@@ -51,24 +52,26 @@ function harness(preference: string | null = null, items = [{ username: 'alice' 
   const setItem = vi.fn();
   vi.stubGlobal('window', { rpgraph: { accounts }, confirm: () => true, alert: vi.fn(),
     localStorage: { getItem: () => preference, setItem } });
+  // The entry renders the workspace and the sign-in screen as two fixed fragment slots.
   function render() {
     hooks.index = 0;
     const tree = AppEntry();
     hooks.effects.splice(0).forEach(effect => effect());
-    return tree;
+    const [workspace, signIn] = tree.props.children as (ReactElement | false | undefined)[];
+    return { workspace: workspace || undefined, signIn: signIn || undefined };
   }
   function login() {
-    const tree = render();
-    expect(tree.type).toBe(LoginScreen);
-    return tree.props as ComponentProps<typeof LoginScreen>;
+    const { signIn } = render();
+    expect(signIn?.type).toBe(LoginScreen);
+    return signIn!.props as ComponentProps<typeof LoginScreen>;
   }
   function controls() {
-    const tree = render();
-    expect(tree.type).toBe(AccountControlsContext.Provider);
-    return tree.props.value as ContextType<typeof AccountControlsContext>;
+    const { workspace } = render();
+    expect(workspace?.type).toBe(AccountControlsContext.Provider);
+    return (workspace!.props as { value: ContextType<typeof AccountControlsContext> }).value;
   }
   render();
-  return { accounts, setItem, login, controls };
+  return { accounts, setItem, render, login, controls };
 }
 
 it('loads account filename privacy and updates it only after a successful save', async () => {
@@ -160,4 +163,16 @@ it('keeps the active account after a rejected deletion and closes it after succe
   expect(getAccountPassword()).toBe('');
   expect(state.login().mode).toBe('setup');
   expect(state.login().error).toBe('Account list unavailable');
+});
+
+it('keeps the sign-in screen over the workspace until the workspace is ready', async () => {
+  const state = harness();
+  await vi.waitFor(() => expect(state.login().mode).toBe('login'));
+  state.login().onSubmit('alice', 'secret');
+  await vi.waitFor(() => state.controls());
+  expect(state.login()).toMatchObject({ mode: 'login', handoff: 'covering', busy: true });
+  workspaceReady();
+  expect(state.login().handoff).toBe('leaving');
+  await vi.waitFor(() => expect(state.render().signIn).toBeUndefined());
+  state.controls();
 });

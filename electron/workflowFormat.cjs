@@ -27,12 +27,17 @@ function workflowMetadata(workflow) {
   const formatVersion = typeof workflow?.formatVersion === 'string'
     ? workflow.formatVersion
     : undefined;
+  // Optional one-line summary shown in workflow lists, mainly for bundled defaults.
+  const description = typeof workflow?.description === 'string'
+    ? workflow.description.trim()
+    : '';
   return {
     type: 'workflow',
     protection: 'plain',
     formatVersion,
     versionStatus: workflowVersionStatus(formatVersion),
     workflowFormatVersion: formatVersion,
+    ...(description ? { description } : {}),
     compatible:
       workflow?.format === 'rpgraph-workflow' &&
       workflowVersionLoadable(formatVersion),

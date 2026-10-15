@@ -1,3 +1,4 @@
+import type { ModelAssignments } from '../llm/modelAssignments';
 import { openingHistoryNpcParticipantsFromNodes } from '../characters/npcParticipantRuntime';
 import { validateCharacterAccountDirectory } from '../characters/profiles';
 import type { NpcParticipantSnapshots } from '../characters/npcParticipants';
@@ -43,11 +44,13 @@ export function hydrateLoadedWorkflow({
   defaultConnectionId,
   connectionIds,
   hydrateOpeningHistory = true,
+  modelAssignments,
 }: {
   workflow: unknown;
   defaultConnectionId: string;
   connectionIds: Set<string>;
   hydrateOpeningHistory?: boolean;
+  modelAssignments?: ModelAssignments;
 }): HydratedWorkflow {
   const migratedWorkflow = migrateStoredWorkflow(workflow);
   if (!isWorkflowFile(migratedWorkflow)) {
@@ -55,6 +58,7 @@ export function hydrateLoadedWorkflow({
   }
 
   const hydrateContext = {
+    modelAssignments,
     defaultConnectionId,
     connectionIds,
   };

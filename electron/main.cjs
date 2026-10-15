@@ -1100,7 +1100,36 @@ async function importMissingBundledDefaultContent() {
       await ensureDefaultStorybookFile(bundledPath);
     }
   }
+  await importBundledBenchmarkRuns(importedNames);
   return imported;
+}
+
+function bundledBenchmarkRunPaths() {
+  const directory = path.join(bundledDefaultContentDirectory(), 'benchmark-runs');
+  if (!fsSync.existsSync(directory)) return [];
+  return bundledJsonFilesByFormat(directory, 'rpgraph-benchmark-run')
+    .sort()
+    .map((name) => path.join(directory, name));
+}
+
+// Bundled results are copied once; a run the user deletes stays deleted.
+async function importBundledBenchmarkRuns(importedNames) {
+  const newNames = [];
+  for (const bundledPath of bundledBenchmarkRunPaths()) {
+    const bundledFileName = path.basename(bundledPath);
+    if (importedNames.has(bundledFileName)) continue;
+    const targetPath = benchmarkFilePath('runs', bundledFileName.replace(/\.json$/i, ''));
+    if (!fsSync.existsSync(targetPath)) {
+      await fs.mkdir(path.dirname(targetPath), { recursive: true });
+      await writeNewTextFileAtomically(targetPath, await fs.readFile(bundledPath, 'utf8'));
+    }
+    newNames.push(bundledFileName);
+  }
+  if (newNames.length === 0) return;
+  const state = await loadWorkflowState();
+  await saveWorkflowState({
+    importedDefaultFileNames: Array.from(new Set([...state.importedDefaultFileNames, ...newNames])),
+  });
 }
 
 function unsupportedSessionFormatError(envelope) {
@@ -6043,6 +6072,74 @@ handleWorkspace('settings:save', async (_event, settings) => {
     filePath,
     apiKeyEncryptionAvailable: apiKeyEncryptionAvailable(),
   };
+});
+
+// Benchmark sets and runs are plain JSON in the workspace, like settings.
+function benchmarkFilePath(kind, id) {
+  if (kind !== 'sets' && kind !== 'runs') throw new Error('Unknown benchmark storage.');
+  const directory = path.join(localAccounts.root, 'benchmarks', kind);
+  if (id === undefined) return directory;
+  if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,79}$/.test(id)) throw new Error('Invalid benchmark id.');
+  return path.join(directory, `${id}.json`);
+}
+
+handleWorkspace('benchmarks:list', async (_event, kind) => {
+  const directory = benchmarkFilePath(kind);
+  let fileNames;
+  try {
+    fileNames = await fs.readdir(directory);
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return [];
+    throw error;
+  }
+  const documents = [];
+  for (const fileName of fileNames.filter(name => name.endsWith('.json')).sort()) {
+    try {
+      documents.push(JSON.parse(await fs.readFile(path.join(directory, fileName), 'utf8')));
+    } catch (error) {
+      console.error(`Unable to read benchmark file ${fileName}:`, error);
+    }
+  }
+  return documents;
+});
+
+handleWorkspace('benchmarks:save', async (_event, request) => {
+  const filePath = benchmarkFilePath(request?.kind, request?.id);
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  await writeTextFileAtomically(filePath, `${JSON.stringify(request.document, null, 2)}\n`);
+});
+
+handleWorkspace('benchmarks:delete', async (_event, request) => {
+  await fs.rm(benchmarkFilePath(request?.kind, request?.id), { force: true });
+});
+
+ipcMain.handle('benchmarks:export', async (_event, request) => {
+  const baseName = String(request?.name ?? 'benchmark').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 80) || 'benchmark';
+  const result = await dialog.showSaveDialog({
+    title: 'Export Benchmark JSON',
+    defaultPath: `${baseName}.json`,
+    filters: [{ name: 'JSON Files', extensions: ['json'] }],
+  });
+  if (result.canceled || !result.filePath) return { canceled: true };
+  await writeTextFileAtomically(result.filePath, `${JSON.stringify(request.document, null, 2)}\n`);
+  return { canceled: false };
+});
+
+ipcMain.handle('benchmarks:export-image', async (_event, request) => {
+  const bytes = request?.bytes;
+  if (!(bytes instanceof Uint8Array) || bytes.length < 3 || bytes.length > 64 * 1024 * 1024 ||
+    bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+    throw new Error('The benchmark image is not a JPEG file.');
+  }
+  const baseName = String(request?.name ?? 'benchmark').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 80) || 'benchmark';
+  const result = await dialog.showSaveDialog({
+    title: 'Export Benchmark Image',
+    defaultPath: `${baseName}.jpg`,
+    filters: [{ name: 'JPEG Images', extensions: ['jpg', 'jpeg'] }],
+  });
+  if (result.canceled || !result.filePath) return { canceled: true };
+  await fs.writeFile(result.filePath, bytes);
+  return { canceled: false, filePath: result.filePath };
 });
 
 handleWorkspace('session:save', async (_event, request) => {

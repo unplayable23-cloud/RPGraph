@@ -8,8 +8,12 @@ import {
 import { LoginScreen } from './accounts/LoginScreen';
 import { setAccountSession } from './accounts/accountSession';
 import { AccountControlsContext } from './accounts/accountControls';
+import { hideStartupSplash, onWorkspaceReady } from './app/startupSplash';
 import { profileUiRender } from './diagnostics/uiPerformance';
 import { PanelNavigation } from './navigation/PanelNavigation';
+
+const handoffLeaveMs = 180;
+const handoffFallbackMs = 4000;
 
 export function AppEntry() {
   type Mode = 'loading' | 'setup' | 'create' | 'login' | 'ready';
@@ -19,6 +23,11 @@ export function AppEntry() {
   const [error, setError] = useState('');
   const [filenamePrivacy, setFilenamePrivacy] = useState(true);
   const startup = useRef<Promise<{ mode: Mode; accounts: { username: string }[] }> | null>(null);
+  // After sign-in the sign-in screen covers the workspace while it assembles, instead of the splash.
+  const [handoff, setHandoff] = useState<{ mode: Exclude<Mode, 'ready'>; phase: 'covering' | 'leaving' }>();
+  const handoffCleanup = useRef<() => void>(undefined);
+
+  useEffect(() => () => handoffCleanup.current?.(), []);
 
   useEffect(() => {
     if (mode === 'ready') return;
@@ -39,12 +48,33 @@ export function AppEntry() {
       return { mode: items.length ? 'login' as const : 'setup' as const, accounts: items };
     })();
     void startup.current.then(result => {
-      if (alive) { setAccounts(result.accounts); setMode(result.mode); }
+      if (!alive) return;
+      setAccounts(result.accounts);
+      setMode(result.mode);
+      // A ready workspace keeps the splash until its start dialog is open.
+      if (result.mode !== 'ready') hideStartupSplash();
     }).catch(error => {
-      if (alive) { setError(String(error)); setMode('setup'); }
+      if (alive) { setError(String(error)); setMode('setup'); hideStartupSplash(); }
     });
     return () => { alive = false; };
   }, []);
+
+  function openWorkspaceBehindSignIn() {
+    handoffCleanup.current?.();
+    let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+    const reveal = () => {
+      clearTimeout(fallbackTimer);
+      stopListening();
+      setHandoff(current => current && { ...current, phase: 'leaving' });
+      leaveTimer = setTimeout(() => setHandoff(undefined), handoffLeaveMs);
+    };
+    const stopListening = onWorkspaceReady(reveal);
+    // Reveals the workspace even if it never reports completion.
+    const fallbackTimer = setTimeout(reveal, handoffFallbackMs);
+    handoffCleanup.current = () => { stopListening(); clearTimeout(fallbackTimer); clearTimeout(leaveTimer); };
+    setHandoff({ mode: mode === 'ready' ? 'login' : mode, phase: 'covering' });
+    setMode('ready');
+  }
 
   async function enter(username: string, password: string) {
     if (busy) return;
@@ -62,7 +92,7 @@ export function AppEntry() {
         ? items : [...items, account]);
       saveAccountFeaturePreference('enabled');
       saveLastAccountUsername(account.username);
-      setMode('ready');
+      openWorkspaceBehindSignIn();
     } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
     finally { setBusy(false); }
   }
@@ -75,7 +105,7 @@ export function AppEntry() {
       if (!saveAccountFeaturePreference('disabled')) throw new Error('Unable to remember your choice. Check local storage permissions.');
       await window.rpgraph?.accounts?.useLocal();
       setAccountSession('');
-      setMode('ready');
+      openWorkspaceBehindSignIn();
     } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
     finally { setBusy(false); }
   }
@@ -127,16 +157,10 @@ export function AppEntry() {
     }
   }
 
-  if (mode !== 'ready') return <LoginScreen
-    key={mode} mode={mode} accounts={accounts} busy={busy} error={error}
-    onSubmit={(username, password) => void enter(username, password)}
-    onCreateAccount={() => { setError(''); setMode('create'); }}
-    onBack={() => { setError(''); setMode(accounts.length ? 'login' : 'setup'); }}
-    onContinueWithoutAccount={() => void enterLocalWorkspace()}
-  />;
-
-  return (
-    <AccountControlsContext.Provider value={{
+  const loginMode = mode === 'ready' ? handoff?.mode : mode;
+  // Both children keep their positions so the sign-in screen is not remounted when the workspace mounts.
+  return (<>
+    {mode === 'ready' && <AccountControlsContext.Provider value={{
       hasAccounts: accounts.length > 0,
       openAccountEntry: () => void openAccountEntry(),
       deleteAccount,
@@ -155,6 +179,14 @@ export function AppEntry() {
       <Profiler id="App" onRender={profileUiRender}>
         <App />
       </Profiler>
-    </PanelNavigation></AccountControlsContext.Provider>
-  );
+    </PanelNavigation></AccountControlsContext.Provider>}
+    {loginMode && <LoginScreen
+      key={loginMode} mode={loginMode} accounts={accounts} busy={busy || !!handoff} error={error}
+      handoff={mode === 'ready' ? handoff?.phase : undefined}
+      onSubmit={(username, password) => void enter(username, password)}
+      onCreateAccount={() => { setError(''); setMode('create'); }}
+      onBack={() => { setError(''); setMode(accounts.length ? 'login' : 'setup'); }}
+      onContinueWithoutAccount={() => void enterLocalWorkspace()}
+    />}
+  </>);
 }

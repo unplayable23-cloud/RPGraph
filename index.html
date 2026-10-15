@@ -4,8 +4,77 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>RPgraph Studio</title>
+    <!-- The startup splash is inlined so it paints before the app bundle loads.
+         src/app/startupSplash.ts shows and dismisses it. -->
+    <style>
+      html { background: #0c1320; }
+      #startup-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483000;
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(ellipse 80% 60% at 50% 0%, rgba(52, 82, 140, 0.16), transparent 75%),
+          linear-gradient(180deg, #111a2a, #0c1320);
+        opacity: 1;
+        transition: opacity 180ms ease;
+        -webkit-app-region: drag;
+        user-select: none;
+      }
+      #startup-splash[hidden] { display: none; }
+      #startup-splash.is-leaving { opacity: 0; pointer-events: none; }
+      #startup-splash.is-leaving .startup-splash-mark {
+        transform: scale(1.06);
+        transition: transform 180ms ease;
+      }
+      .startup-splash-mark { display: grid; justify-items: center; gap: 36px; }
+      .startup-splash-name {
+        margin: 0;
+        font: 600 44px/1 "RPGraph Ubuntu Sans", Ubuntu, Arial, sans-serif;
+        letter-spacing: 0.04em;
+        color: #dbe3f2;
+        opacity: 0;
+        transform: translateY(8px);
+        animation: startup-splash-rise 400ms ease 500ms forwards;
+      }
+      .startup-splash-name strong { color: #b29ce3; font-weight: 750; }
+      /* Fills over the two-second minimum the splash stays visible. */
+      .startup-splash-bar {
+        width: 440px;
+        height: 4px;
+        overflow: hidden;
+        border-radius: 2px;
+        background: rgba(122, 162, 232, 0.14);
+        opacity: 0;
+        animation: startup-splash-rise 400ms ease 500ms forwards;
+      }
+      .startup-splash-bar span {
+        display: block;
+        height: 100%;
+        background: linear-gradient(90deg, #7aa2e8, #b29ce3);
+        transform: scaleX(0);
+        transform-origin: left;
+        animation: startup-splash-fill 2000ms linear forwards;
+      }
+      @keyframes startup-splash-rise { to { opacity: 1; transform: none; } }
+      @keyframes startup-splash-fill { to { transform: none; } }
+      @media (prefers-reduced-motion: reduce) {
+        .startup-splash-name, .startup-splash-bar, .startup-splash-bar span {
+          animation: none;
+          opacity: 1;
+          transform: none;
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="startup-splash" role="status" aria-label="Opening RPGraph Studio">
+      <div class="startup-splash-mark">
+        <p class="startup-splash-name"><strong>RP</strong>Graph Studio</p>
+        <div class="startup-splash-bar" aria-hidden="true"><span></span></div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

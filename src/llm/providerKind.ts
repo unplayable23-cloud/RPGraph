@@ -112,3 +112,12 @@ export function isCompositeConnection(connection: ConnectionPreset): boolean {
 export function isVeniceConnection(connection: ConnectionPreset): boolean {
   return llmProviderKind(connection) === 'venice';
 }
+
+/**
+ * Providers that are certainly remote. OpenAI-compatible servers are left out
+ * because they can be local or remote.
+ */
+export function isOnlineProviderConnection(connection: ConnectionPreset): boolean {
+  const kind = llmProviderKind(connection);
+  return kind === 'openrouter' || kind === 'gemini' || kind === 'composite' || kind === 'venice' || kind === 'chatgpt';
+}

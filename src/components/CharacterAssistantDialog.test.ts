@@ -5,6 +5,11 @@ import { newAssistantCharacter } from '../characters/assistant';
 import { createCharacterContainer } from '../characters/creator';
 import { setAccountSession } from '../accounts/accountSession';
 
+const modelAssignment = vi.hoisted(() => ({
+  assistantConnectionId: 'global-assistant',
+  assignAssistantConnection: vi.fn(),
+}));
+vi.mock('../llm/ModelAssignmentContext', () => ({ useModelAssignmentContext: () => modelAssignment }));
 vi.mock('../navigation/usePanelNavigation', () => ({ usePanelNavigationOverlay: () => {} }));
 const hooks = vi.hoisted(() => ({ slots: [] as unknown[], index: 0 }));
 vi.mock('react', async (original) => ({
@@ -93,4 +98,13 @@ it('keeps the manual password flow available when the account password does not 
   await vi.waitFor(() => expect(state.render().some(element => element.role === 'status' && text(element.children) === 'Enter the password used to encrypt this character.')).toBe(true));
   expect(state.bridge.loadFile).not.toHaveBeenCalled();
   expect(state.render().some(element => element.onClick && text(element.children) === 'Load')).toBe(true);
+});
+
+it('reads and updates the global assistant assignment from the provider picker', () => {
+  const state = harness();
+  const picker = state.render().find((element) => 'value' in element && element.value === 'global-assistant') as
+    (ElementProps & { onChange: (value: string) => void }) | undefined;
+  expect(picker).toBeDefined();
+  picker!.onChange('other-assistant');
+  expect(modelAssignment.assignAssistantConnection).toHaveBeenCalledWith('other-assistant');
 });

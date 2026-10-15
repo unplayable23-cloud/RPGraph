@@ -7,7 +7,7 @@ import {
 } from '../nodes/output/speakerPrompt';
 import type { CharacterStatDefinition, WorkflowNode } from '../types';
 
-export const defaultContextCompressionTokenLimit = 10000;
+export const defaultContextCompressionTokenLimit = 12000;
 export const contextLengthMaxOptionKey = 'context-length-max';
 export const responseLengthOptionKey = 'response-length';
 export const contextCompressionMaxTokensHandle = 'max-tokens';

@@ -435,6 +435,13 @@ declare global {
           dataUrl: string;
         };
       }>;
+      benchmarks?: {
+        list: (kind: 'sets' | 'runs') => Promise<unknown[]>;
+        save: (kind: 'sets' | 'runs', id: string, document: unknown) => Promise<void>;
+        delete: (kind: 'sets' | 'runs', id: string) => Promise<void>;
+        exportJson: (name: string, document: unknown) => Promise<{ canceled: boolean }>;
+        exportImage: (name: string, bytes: Uint8Array) => Promise<{ canceled: boolean; filePath?: string }>;
+      };
       loadSettings: () => Promise<{
         filePath: string;
         settings: unknown | null;

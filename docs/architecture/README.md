@@ -12,6 +12,7 @@ Component-level design references for RPGraph Studio. Strict and declarative —
 | [diagnostics.md](diagnostics.md) | Turn traces, prompt captures and workflow assistant context. |
 | [local-accounts.md](local-accounts.md) | Account creation, workspace roots, sign-in, and automatic file encryption. |
 | [chatgpt-provider.md](chatgpt-provider.md) | Reusable ChatGPT profiles, workspace storage, browser OAuth, model selection and Responses requests. |
+| [benchmarks.md](benchmarks.md) | Roleplay benchmark sets, candidate and judge runs, scoring and result storage. |
 | [character-colors.md](character-colors.md) | Stable per-RP color slots, paired playable/NPC palettes and promotion behavior. |
 | [character-search.md](character-search.md) | Isolated LLM character discovery through the Ask character information prompt action. |
 | [app-profile-names.md](app-profile-names.md) | Canonical app profile names, terminology, legacy migration and container persistence. |

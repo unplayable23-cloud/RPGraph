@@ -1,3 +1,4 @@
+import { useModelAssignmentContext } from '../llm/ModelAssignmentContext';
 import { AssistantComposer } from './AssistantComposer';
 import { isTextGenerationConnection } from '../llm/textProvider';
 import { getAccountPassword } from '../accounts/accountSession';
@@ -58,7 +59,9 @@ export function CharacterAssistantDialog({ requiredPassword = '', referenceChara
   const [draft, setDraft] = useState('');
   const [referenceIds, setReferenceIds] = useState<string[]>([]);
   const relationshipCharacters = characterReferenceCandidates([character], referenceCharacters.length ? referenceCharacters : visibleLibraryEntries(snapshot?.entries ?? []).map((entry) => entry.character));
-  const [connectionId, setConnectionId] = useState(defaultConnectionId);
+  const modelAssignment = useModelAssignmentContext();
+  const connectionId = modelAssignment.assistantConnectionId ?? defaultConnectionId;
+  const setConnectionId = modelAssignment.assignAssistantConnection;
   const defaultDestination = accountPassword ? defaultExportDestination : 'npc-characters';
   const [destination, setDestination] = useState<CharacterDestination | 'choose'>(defaultDestination);
   const [source, setSource] = useState<Source | undefined>(() => initialEntry && !onApplyToRp ? { destination: initialEntry.tier === 'account' ? 'account-npc-characters' : 'npc-characters', fileName: initialEntry.fileName, bundled: initialEntry.tier === 'bundled', storybook: initialEntry.tier === 'saved-storybook' } : undefined);

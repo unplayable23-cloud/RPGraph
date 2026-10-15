@@ -1,3 +1,4 @@
+import { assignedNodeConnectionPatch, emptyModelAssignments, modelSlotForNode } from '../llm/modelAssignments';
 import type { Edge } from '@xyflow/react';
 import { getRegisteredCoreNode } from '../nodes/registry';
 import { isMissingPluginTypeId } from '../nodes/extensions/typeIdPolicy';
@@ -19,7 +20,12 @@ export function persistentNodeData(data: WorkflowNodeData): WorkflowNodeData {
   if (!definition) {
     throw new Error(`Cannot save unknown node type: ${data.nodeType}`);
   }
-  return definition.saveData(data);
+  const saved = { ...definition.saveData(data) };
+  // Provider assignments belong to app settings, never to portable workflows.
+  if (modelSlotForNode(data.nodeType)) {
+    delete saved.connectionId;
+  }
+  return saved;
 }
 
 export function hydrateNodeData(
@@ -63,7 +69,11 @@ export function hydrateNodeData(
       storedData: structuredClone(data as Record<string, unknown>),
     } as WorkflowNodeData;
   }
-  return definition.hydrateData(data as WorkflowNodeData, context);
+  const assignments = context.modelAssignments ?? emptyModelAssignments;
+  const patch = assignedNodeConnectionPatch(
+    data as WorkflowNodeData, assignments, context.connectionIds, context.defaultConnectionId,
+  );
+  return definition.hydrateData({ ...data, ...patch } as WorkflowNodeData, context);
 }
 
 export function removeEdgesConnectedToIncompatibleNodes(nodes: WorkflowNode[], edges: Edge[]) {

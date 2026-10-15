@@ -38,7 +38,7 @@ export function defaultWorkflowVariableValue(key: string) {
     return String(defaultContextCompressionTokenLimit);
   }
   if (key === responseLengthOptionKey) {
-    return '200-300';
+    return '250-400';
   }
   return '';
 }

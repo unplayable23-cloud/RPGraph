@@ -1083,7 +1083,6 @@ const coreNodeCreationDefinitions: Array<Omit<CoreNodeCreationDefinition, 'saveD
         preview: 'Used directly by phone apps',
         nodeType: 'phone-apps',
         connectionId: defaultConnectionId,
-        phoneAppsNotesConnectionId: defaultConnectionId,
       },
     }),
   },

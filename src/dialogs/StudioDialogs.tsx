@@ -100,6 +100,8 @@ import { StorybookReadonlyPreview } from '../components/StorybookReadonlyPreview
 import { normalizeRpStorybook, type RpStorybook } from '../nodes/rp-storybook/model';
 import type { CharacterImportChoice } from '../storybook/useStorybookActions';
 import { storybookDisplayName } from '../storybook/displayName';
+import { ModelAssignmentPanel, type MediaModelRow } from './ModelAssignmentPanel';
+import { resolveTierConnectionId, type ModelAssignments, type ModelTier } from '../llm/modelAssignments';
 
 type ComfyModelLists = {
   checkpoints: string[];
@@ -217,7 +219,10 @@ function StartDialogFileRow({
               </svg>
             )}
           </strong>
-          <small>
+          {/* A described workflow shows only its purpose; the file details stay in the Files panel. */}
+          {file.description && file.compatible ? (
+            <small className="saved-file-description" title={file.description}>{file.description}</small>
+          ) : <small>
             {formatFileDate(file.updatedAt)} · v{file.type === 'workflow' ? file.workflowFormatVersion : file.formatVersion}
             {!file.compatible && ' · Incompatible'}
             {' · '}{file.protection === 'encrypted' ? 'Encrypted' : 'Plain JSON'}
@@ -243,7 +248,7 @@ function StartDialogFileRow({
                 Switch
               </span>
             </>}
-          </small>
+          </small>}
         </span>
       </button>
       {(onInfo || onOpen) && (
@@ -325,6 +330,7 @@ type StudioDialogsProps = {
   maxUiScale: number;
   retryFormatErrorsEnabled: boolean;
   onCloseOptions: () => void;
+  onOpenBenchmarks: () => void;
   accountActivationDisabled?: boolean;
   defaultCharacterExportDestination: 'npc-characters' | 'account-npc-characters';
   onDefaultCharacterExportDestinationChange: (destination: 'npc-characters' | 'account-npc-characters') => void;
@@ -441,6 +447,7 @@ type StudioDialogsProps = {
   onNewConnection: () => void;
   onApplyProviderPreset: (
     preset: Pick<ConnectionPreset, 'kind' | 'providerKind' | 'label' | 'baseUrl' | 'apiKey' | 'model' | 'ttsStreamAudio' | 'comfyWorkflowPath' | 'comfyWidth' | 'comfyHeight' | 'comfyPrompt' | 'comfyCheckpointName' | 'comfyDiffusionModelName' | 'comfyVaeName' | 'comfyTextEncoderName' | 'comfySteps' | 'comfyCfg' | 'comfySampler' | 'comfyScheduler' | 'comfyLoraSlots' | 'reasoningEffort'>,
+    options?: { createNew?: boolean },
   ) => void;
   onApplyComfyConnectionRole: (role: 'image' | 'voice') => void;
   onEditConnection: (field: keyof ConnectionPreset, value: ConnectionPreset[keyof ConnectionPreset]) => void;
@@ -472,7 +479,13 @@ type StudioDialogsProps = {
   onUnloadOllamaModels: () => void;
   onLoadLlamaCppModel: () => void;
   onUnloadLlamaCppModels: () => void;
-  onApplyConnectionToAllNodes: () => void;
+  onApplyConnectionToModelTier: (tier: ModelTier) => void;
+  modelAssignments: ModelAssignments;
+  modelFallbackConnectionId: string;
+  activeModelSlotKeys: ReadonlySet<string>;
+  onAssignModelTier: (tier: ModelTier, connectionId: string, clearOverrides?: boolean) => void;
+  onAssignModelSlot: (key: string, connectionId: string | undefined) => void;
+  mediaModelRows: MediaModelRow[];
   onSetNarratorOnlyProvider: (providerId: string) => void;
 };
 
@@ -584,6 +597,17 @@ function RetryIcon() {
   );
 }
 
+function BenchmarkIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 20V10" />
+      <path d="M10 20V4" />
+      <path d="M16 20v-7" />
+      <path d="M22 20H2" />
+    </svg>
+  );
+}
+
 const OPTIONS_TABS = [
   { id: 'accounts', label: 'Accounts', desc: 'Files and privacy' },
   { id: 'chat', label: 'Chat & UI', desc: 'Avatars, scale and scrolling' },
@@ -592,6 +616,7 @@ const OPTIONS_TABS = [
   { id: 'nodes', label: 'Node Design', desc: 'Appearance and transparency' },
   { id: 'variables', label: 'Workflow Variables', desc: 'Reusable prompt values' },
   { id: 'tokens', label: 'Token Estimate', desc: 'Factors and calibration' },
+  { id: 'benchmarks', label: 'Benchmarks', desc: 'Roleplay tests for models' },
   { id: 'reliability', label: 'Run Reliability', desc: 'Format error retries' },
 ] as const;
 
@@ -1191,6 +1216,7 @@ export function StudioDialogs({
   maxUiScale,
   retryFormatErrorsEnabled,
   onCloseOptions,
+  onOpenBenchmarks,
   accountActivationDisabled = false,
   onEnglishProcessingChange,
   onInputTranslationOnlyChange,
@@ -1332,9 +1358,16 @@ export function StudioDialogs({
   onUnloadOllamaModels,
   onLoadLlamaCppModel,
   onUnloadLlamaCppModels,
-  onApplyConnectionToAllNodes,
+  onApplyConnectionToModelTier,
+  modelAssignments,
+  modelFallbackConnectionId,
+  activeModelSlotKeys,
+  onAssignModelTier,
+  onAssignModelSlot,
+  mediaModelRows,
   onSetNarratorOnlyProvider,
 }: StudioDialogsProps) {
+  const [providersTab, setProvidersTab] = useState<'presets' | 'assignments'>('presets');
   const sessionPasswordInputRef = useRef<HTMLInputElement>(null);
   const saveFileNameInputRef = useRef<HTMLInputElement>(null);
   const activeDialogRef = useRef<HTMLElement>(null);
@@ -1567,6 +1600,9 @@ export function StudioDialogs({
   const comfyLoraSlots = validComfyLoraSlots(editingConnection.comfyLoraSlots ?? defaultComfyLoraSlots);
   const [comfyRepairProviderId, setComfyRepairProviderId] = useState('');
   const llmConnections = connections.filter((connection) => isTextGenerationConnection(connection, providerHealthById[connection.id]));
+  const assignmentConnectionIds = new Set(llmConnections.map((connection) => connection.id));
+  const mainPresetId = resolveTierConnectionId(modelAssignments, 'main', assignmentConnectionIds, modelFallbackConnectionId);
+  const helperPresetId = resolveTierConnectionId(modelAssignments, 'helper', assignmentConnectionIds, modelFallbackConnectionId);
   const comfyWorkflowModelSource = comfyWorkflowInspection?.modelSource ?? 'missing';
   const comfyCheckpointDisabled =
     isComfyConnection && comfyWorkflowModelSource === 'diffusion_model';
@@ -2374,6 +2410,7 @@ export function StudioDialogs({
                   if (tab.id === 'nodes') Icon = NodesIcon;
                   if (tab.id === 'variables') Icon = VariablesIcon;
                   if (tab.id === 'tokens') Icon = TokenIcon;
+                  if (tab.id === 'benchmarks') Icon = BenchmarkIcon;
                   if (tab.id === 'reliability') Icon = RetryIcon;
 
                   return (
@@ -2947,6 +2984,29 @@ export function StudioDialogs({
                         Active factor: {activeTokenEstimateBytesPerToken.toFixed(3)} bytes/token;
                         fixed reserve: {fixedTokenEstimateReservePercent}%
                       </p>
+                    </div>
+                  </div>
+                )}
+
+                {activeOptionsTab === 'benchmarks' && (
+                  <div className="options-tab-content">
+                    <div className="options-tab-body account-options">
+                      <section className="account-options-card">
+                        <div className="account-options-card-copy">
+                          <h4>Roleplay benchmarks for models</h4>
+                          <p>
+                            Test how well a model, typically a small local one, recalls details from a
+                            multi-character story and reacts in character. A larger judge model scores every
+                            answer against a fixed scoring card, and the results of all tested models are
+                            compared in a chart.
+                          </p>
+                        </div>
+                        <div className="account-options-actions">
+                          <button className="account-options-action primary" type="button" onClick={onOpenBenchmarks}>
+                            Open Benchmarks
+                          </button>
+                        </div>
+                      </section>
                     </div>
                   </div>
                 )}
@@ -3882,14 +3942,41 @@ export function StudioDialogs({
             tabIndex={-1}
           >
             <div className="dialog-header">
-              <div>
-                <h2>Providers</h2>
-                <p>LLM providers and local image and voice providers, saved locally</p>
+              <h2>Providers</h2>
+              <div className="providers-tab-switch" role="group" aria-label="Providers view">
+                <button
+                  type="button"
+                  aria-pressed={providersTab === 'presets'}
+                  className={providersTab === 'presets' ? 'active' : ''}
+                  onClick={() => setProvidersTab('presets')}
+                >
+                  Presets
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={providersTab === 'assignments'}
+                  className={providersTab === 'assignments' ? 'active' : ''}
+                  onClick={() => setProvidersTab('assignments')}
+                >
+                  Assign to Nodes
+                </button>
               </div>
               <button type="button" className="close-button" onClick={onCloseConnections}>
                 Close
               </button>
             </div>
+            {providersTab === 'assignments' ? (
+              <ModelAssignmentPanel
+                connections={connections}
+                providerHealthById={providerHealthById}
+                assignments={modelAssignments}
+                fallbackConnectionId={modelFallbackConnectionId}
+                activeSlotKeys={activeModelSlotKeys}
+                onAssignTier={(tier, connectionId) => onAssignModelTier(tier, connectionId, false)}
+                onAssignSlot={onAssignModelSlot}
+                mediaRows={mediaModelRows}
+              />
+            ) : (
             <div className="connection-dialog-grid">
               <div className="connection-dialog-left">
                 <div className="preset-tabs">
@@ -3907,9 +3994,18 @@ export function StudioDialogs({
                         }}
                       >
                         <span className="provider-tab-label">{label}</span>
-                        <span className={providerHealthClass(providerHealthById[connection.id])}>
-                          {providerHealthLabel(providerHealthById[connection.id])}
-                        </span>
+                        {connection.id === mainPresetId && (
+                          <span className="provider-tier-badge" title="Default preset for Main nodes; individual nodes may override it">Main</span>
+                        )}
+                        {connection.id === helperPresetId && (
+                          <span className="provider-tier-badge" title="Default preset for Helper nodes; individual nodes may override it">Helper</span>
+                        )}
+                        <span
+                          className={`${providerHealthClass(providerHealthById[connection.id])} provider-health-dot`}
+                          role="img"
+                          aria-label={providerHealthLabel(providerHealthById[connection.id])}
+                          title={providerHealthLabel(providerHealthById[connection.id])}
+                        />
                       </button>
                     );
                   })}
@@ -4890,9 +4986,22 @@ export function StudioDialogs({
                       </button>
                     )}
                     {!isComfyConnection && !isVoiceOnlyModel && !isImageModel && (
-                      <button type="button" onClick={onApplyConnectionToAllNodes}>
-                        Apply to all nodes
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onApplyConnectionToModelTier('main')}
+                          title="Run every main node with this preset, in all workflows"
+                        >
+                          Use for Main Nodes
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onApplyConnectionToModelTier('helper')}
+                          title="Run every helper node with this preset, in all workflows"
+                        >
+                          Use for Helper Nodes
+                        </button>
+                      </>
                     )}
                     {!isComfyConnection && isVoiceOnlyModel && (
                       <button type="button" onClick={() => onSetNarratorOnlyProvider(editingConnection.id)}>
@@ -4932,7 +5041,8 @@ export function StudioDialogs({
                         key={provider.label}
                         className={activeType ? 'active' : ''}
                         onClick={() => {
-                          if (!connectionDraftPending && editingConnection.apiKey.trim() && editingConnection.apiKey !== provider.apiKey) {
+                          // On an existing preset, picking another type usually means a new preset; ask first.
+                          if (!connectionDraftPending && !activeType) {
                             setPendingProviderType(provider);
                             return;
                           }
@@ -4978,21 +5088,32 @@ export function StudioDialogs({
                 </div>
               </div>
             </div>
+            )}
           </section>
         </div>
       )}
       {pendingProviderType && showConnections && (
         <div className="storybook-confirm-backdrop file-confirm-backdrop" role="presentation" onClick={() => setPendingProviderType(null)}>
           <section className="storybook-confirm-dialog deep-dialog" role="alertdialog" aria-modal="true" aria-labelledby="provider-type-confirm-title" aria-describedby="provider-type-confirm-message" onClick={(event) => event.stopPropagation()}>
-            <h3 id="provider-type-confirm-title">Change provider type?</h3>
-            <p id="provider-type-confirm-message">Switching to {pendingProviderType.label} will remove the API key from this preset and reset its Base URL and defaults. Continue?</p>
+            <h3 id="provider-type-confirm-title">Create a new {pendingProviderType.label} preset?</h3>
+            <p id="provider-type-confirm-message">
+              Create a separate {pendingProviderType.label} preset and keep {editingConnection.label} unchanged, or change the type of {editingConnection.label}.
+              {editingConnection.apiKey.trim() && editingConnection.apiKey !== pendingProviderType.apiKey
+                ? ' Changing the type removes its API key and resets its Base URL and defaults.'
+                : ' Changing the type resets its Base URL and defaults.'}
+            </p>
             <div className="storybook-confirm-actions">
-              <button type="button" className="secondary" autoFocus onClick={() => setPendingProviderType(null)}>Cancel</button>
+              <button type="button" className="secondary" onClick={() => setPendingProviderType(null)}>Cancel</button>
               <button type="button" className="danger" onClick={() => {
                 setLlamaCppRouterNoticePending(pendingProviderType.providerKind === 'llama-cpp');
                 onApplyProviderPreset(pendingProviderType);
                 setPendingProviderType(null);
-              }}>Yes, change type</button>
+              }}>Change type</button>
+              <button type="button" className="positive" autoFocus onClick={() => {
+                setLlamaCppRouterNoticePending(pendingProviderType.providerKind === 'llama-cpp');
+                onApplyProviderPreset(pendingProviderType, { createNew: true });
+                setPendingProviderType(null);
+              }}>Create new preset</button>
             </div>
           </section>
         </div>

@@ -22,6 +22,12 @@ import {
   type PromptActionRuntimeSettings,
 } from './nodes/shared/promptActions';
 import { inferredProviderKind, validLlmProviderKind } from './llm/providerKind';
+import {
+  emptyModelAssignments,
+  isModelAssignments,
+  normalizeModelAssignments,
+  type ModelAssignments,
+} from './llm/modelAssignments';
 import { chatGpdModels, type ChatGpdModel } from './chat/useChatGpdPhoneApp';
 
 const defaultDisplayLanguage = 'German';
@@ -872,6 +878,7 @@ function isAppSettings(value: unknown): value is AppSettings {
       typeof settings.options.dialogueNarratorProviderId === 'string') &&
     (settings.options.dialogueCloneVoiceProviderId === undefined ||
       typeof settings.options.dialogueCloneVoiceProviderId === 'string') &&
+    isModelAssignments(settings.options.modelAssignments) &&
     (settings.options.edgeCharacterPickerHintSeen === undefined ||
       typeof settings.options.edgeCharacterPickerHintSeen === 'boolean') &&
     (settings.options.aiInitiativeUsed === undefined ||
@@ -985,6 +992,8 @@ type AppSettingsState = {
   setDialogueNarratorProviderId: Dispatch<SetStateAction<string>>;
   dialogueCloneVoiceProviderId: string;
   setDialogueCloneVoiceProviderId: Dispatch<SetStateAction<string>>;
+  modelAssignments: ModelAssignments;
+  setModelAssignments: Dispatch<SetStateAction<ModelAssignments>>;
   edgeCharacterPickerHintSeen: boolean;
   setEdgeCharacterPickerHintSeen: Dispatch<SetStateAction<boolean>>;
   aiInitiativeUsed: boolean;
@@ -1063,6 +1072,7 @@ export function useAppSettings(): AppSettingsState {
   );
   const [dialogueNarratorProviderId, setDialogueNarratorProviderId] = useState('');
   const [dialogueCloneVoiceProviderId, setDialogueCloneVoiceProviderId] = useState('');
+  const [modelAssignments, setModelAssignments] = useState<ModelAssignments>(emptyModelAssignments);
   const [edgeCharacterPickerHintSeen, setEdgeCharacterPickerHintSeen] = useState(false);
   const [aiInitiativeUsed, setAiInitiativeUsed] = useState(false);
   const [phoneNotificationSwitchHintSeen, setPhoneNotificationSwitchHintSeen] = useState(false);
@@ -1170,6 +1180,7 @@ export function useAppSettings(): AppSettingsState {
         setDialogueVoiceMode(validDialogueVoiceMode(result.settings.options.dialogueVoiceMode));
         setDialogueNarratorProviderId(result.settings.options.dialogueNarratorProviderId ?? '');
         setDialogueCloneVoiceProviderId(result.settings.options.dialogueCloneVoiceProviderId ?? '');
+        setModelAssignments(normalizeModelAssignments(result.settings.options.modelAssignments));
         setEdgeCharacterPickerHintSeen(result.settings.options.edgeCharacterPickerHintSeen ?? false);
         setAiInitiativeUsed(result.settings.options.aiInitiativeUsed ?? false);
         setPhoneNotificationSwitchHintSeen(
@@ -1264,6 +1275,7 @@ export function useAppSettings(): AppSettingsState {
         dialogueVoiceMode,
         dialogueNarratorProviderId,
         dialogueCloneVoiceProviderId,
+        modelAssignments,
         edgeCharacterPickerHintSeen,
         aiInitiativeUsed,
         phoneNotificationSwitchHintSeen,
@@ -1335,6 +1347,7 @@ export function useAppSettings(): AppSettingsState {
     dialogueVoiceMode,
     dialogueNarratorProviderId,
     dialogueCloneVoiceProviderId,
+    modelAssignments,
     edgeCharacterPickerHintSeen,
     aiInitiativeUsed,
     phoneNotificationSwitchHintSeen,
@@ -1437,6 +1450,8 @@ export function useAppSettings(): AppSettingsState {
     setDialogueNarratorProviderId,
     dialogueCloneVoiceProviderId,
     setDialogueCloneVoiceProviderId,
+    modelAssignments,
+    setModelAssignments,
     edgeCharacterPickerHintSeen,
     aiInitiativeUsed,
     phoneNotificationSwitchHintSeen,

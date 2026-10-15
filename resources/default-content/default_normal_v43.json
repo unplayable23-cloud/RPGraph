@@ -1,6 +1,7 @@
 {
   "format": "rpgraph-workflow",
   "formatVersion": "1.2",
+  "description": "Single-pass workflow for capable API models. Fastest and most token-efficient.",
   "savedAt": "2026-10-02T18:27:18.538Z",
   "viewport": {
     "x": 517.0090096715743,

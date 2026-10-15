@@ -92,9 +92,8 @@ import type {
   OpenRouterModelInfo,
   ProviderConnectionHealth,
   VeniceModelInfo,
-  WorkflowNode,
-  WorkflowNodeData,
 } from '../types';
+import type { ModelTier } from '../llm/modelAssignments';
 import type { ImageAssistantModelState } from '../chat/imageGenerationAssistant';
 
 type AvailableComfyModels = {
@@ -158,9 +157,9 @@ type UseProviderConnectionsOptions = {
   // while true and the connections dialog is closed (providers do not change
   // mid-run).
   isRunning: boolean;
-  nodesRef: { current: WorkflowNode[] };
-  setNodes: Dispatch<SetStateAction<WorkflowNode[]>>;
   notifySystem: (level: 'info' | 'warning' | 'error', text: string) => void;
+  /** Assigns a preset to a model tier globally and clears that tier's overrides. */
+  onAssignModelTier: (tier: ModelTier, connectionId: string) => void;
 };
 
 export function useProviderConnections({
@@ -170,9 +169,8 @@ export function useProviderConnections({
   setDefaultConnectionId,
   settingsLoadComplete,
   isRunning,
-  nodesRef,
-  setNodes,
   notifySystem,
+  onAssignModelTier,
 }: UseProviderConnectionsOptions) {
   const [showConnections, setShowConnections] = useState(false);
   const [comfyPreview, setComfyPreview] = useState<{
@@ -402,10 +400,13 @@ export function useProviderConnections({
 
   function applyProviderPreset(
     preset: Pick<ConnectionPreset, 'kind' | 'providerKind' | 'label' | 'baseUrl' | 'apiKey' | 'model' | 'ttsStreamAudio' | 'comfyWorkflowPath' | 'comfyWidth' | 'comfyHeight' | 'comfyPrompt' | 'comfyCheckpointName' | 'comfyDiffusionModelName' | 'comfyVaeName' | 'comfyTextEncoderName' | 'comfyLoraSlots' | 'reasoningEffort'>,
+    options: { createNew?: boolean } = {},
   ) {
+    // A new preset leaves the currently edited preset untouched.
+    const createNew = connectionDraftPending || options.createNew === true;
     const currentKind = editingConnection.kind === 'comfyui' ? 'comfyui' : 'llm';
     const presetKind = preset.kind === 'comfyui' ? 'comfyui' : 'llm';
-    const nextConnection: ConnectionPreset = connectionDraftPending
+    const nextConnection: ConnectionPreset = createNew
       ? {
           id: createProviderConnectionId(),
           ...(presetKind === 'comfyui' ? {} : defaultConnectionSampling),
@@ -426,7 +427,7 @@ export function useProviderConnections({
         };
     // Provider presets reference a reusable account; changing type never signs it out.
     nextConnection.chatgptProfileId = preset.providerKind === 'chatgpt'
-      ? !connectionDraftPending && editingConnection.providerKind === 'chatgpt' ? editingConnection.chatgptProfileId : undefined
+      ? !createNew && editingConnection.providerKind === 'chatgpt' ? editingConnection.chatgptProfileId : undefined
       : undefined;
     if (preset.providerKind === 'chatgpt') {
       nextConnection.apiKey = '';
@@ -435,7 +436,7 @@ export function useProviderConnections({
       delete nextConnection.apiKeyEncrypted;
     }
     if (
-      !connectionDraftPending &&
+      !createNew &&
       currentKind !== presetKind &&
       editingConnection.id === defaultConnectionId &&
       presetKind === 'comfyui'
@@ -469,7 +470,7 @@ export function useProviderConnections({
     setPendingComfyWorkflowRepair(null);
     setComfyWorkflowRepairStatus('');
     setConnectionStatus(
-      connectionDraftPending
+      createNew
         ? preset.kind === 'comfyui'
           ? 'ComfyUI preset created. Choose Image Generation or Voice Generation.'
           : `${preset.label} preset created. Changes are saved automatically.`
@@ -597,50 +598,24 @@ export function useProviderConnections({
     });
   }
 
-  function applyConnectionToAllNodes() {
+  function applyConnectionToModelTier(tier: ModelTier) {
     const connection = connectionFromEditingConnection();
     if (!isLlmConnection(connection)) {
-      setConnectionStatus('ComfyUI cannot be applied to LLM nodes.');
+      setConnectionStatus('ComfyUI cannot be assigned to LLM nodes.');
       return;
     }
-    const affectedCount = nodesRef.current.filter((node) =>
-      (Object.prototype.hasOwnProperty.call(node.data, 'connectionId') &&
-        node.data.connectionId !== connection.id) ||
-      (Object.prototype.hasOwnProperty.call(node.data, 'phoneAppsNotesConnectionId') &&
-        node.data.phoneAppsNotesConnectionId !== connection.id),
-    ).length;
-
     setConnections((current) => {
       const exists = current.some((entry) => entry.id === connection.id);
       return exists
         ? current.map((entry) => (entry.id === connection.id ? connection : entry))
         : [...current, connection];
     });
-    setDefaultConnectionId(connection.id);
     setEditingConnection(connection);
-    setNodes((currentNodes) =>
-      currentNodes.map((node) =>
-        Object.prototype.hasOwnProperty.call(node.data, 'connectionId') ||
-        Object.prototype.hasOwnProperty.call(node.data, 'phoneAppsNotesConnectionId')
-          ? {
-              ...node,
-              data: {
-                ...node.data,
-                ...(Object.prototype.hasOwnProperty.call(node.data, 'connectionId')
-                  ? { connectionId: connection.id }
-                  : {}),
-                ...(Object.prototype.hasOwnProperty.call(node.data, 'phoneAppsNotesConnectionId')
-                  ? { phoneAppsNotesConnectionId: connection.id }
-                  : {}),
-              } as WorkflowNodeData,
-            }
-          : node,
-      ),
-    );
+    onAssignModelTier(tier, connection.id);
     setConnectionStatus(
-      affectedCount === 1
-        ? 'Preset saved and applied to 1 node.'
-        : `Preset saved and applied to ${affectedCount} nodes.`,
+      tier === 'main'
+        ? `${connection.label} now runs every main node in all workflows.`
+        : `${connection.label} now runs every helper node in all workflows.`,
     );
   }
 
@@ -3083,7 +3058,7 @@ export function useProviderConnections({
     loadLlamaCppModel,
     unloadLlamaCppModels,
     unloadAllProviderModelsForClose,
-    applyConnectionToAllNodes,
+    applyConnectionToModelTier,
     checkProviderConnection,
     checkProviderConnectionById: checkProviderConnectionByIdStable,
     checkProviderConnections,

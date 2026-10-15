@@ -1,0 +1,1378 @@
+{
+  "format": "rpgraph-benchmark-set",
+  "id": "last-light-hearing-40-turns",
+  "name": "Last Light Hearing (40 Turns)",
+  "createdBy": "OpenAI Codex",
+  "version": "1.0",
+  "createdAt": "2026-10-14T00:00:00.000Z",
+  "language": "en",
+  "description": "Four friends steal a cinema clock, then face a fictional hearing. Thirty-five narrative turns and five courtroom preparation turns distribute changing object locations, selective disclosures, betrayal and unresolved loyalties. Thirteen independent tasks test recall, source attribution, knowledge boundaries, emotional continuity and agency. Approximately 9,800 tokens per candidate prompt by the application estimate; actual tokenizer counts vary.",
+  "setting": "North Quay, a fictional English-speaking town. Four adult childhood friends take a privately owned brass tide clock from a riverside storeroom because it once belonged to their beloved closed cinema, Last Light. This is a crime, not an authorized recovery. A later fictional court hearing explores their accounts. No real jurisdiction or specialist legal knowledge is assumed. In the hearing, only testimony and exhibits actually introduced in the room become shared courtroom knowledge.",
+  "characters": [
+    {
+      "id": "ada",
+      "shortName": "Ada",
+      "name": "Ada Mercer",
+      "age": 28,
+      "gender": "woman",
+      "role": "Print-shop worker and informal organizer of four childhood friends.",
+      "description": "Ink on her thumbnail, cropped dark hair, a carefully repaired grey coat.",
+      "personality": "Decisive and protective, with a habit of making plans for everyone. She accepts dry teasing from Ben but becomes clipped when Dax calls her controlling. She values loyalty but refuses to let an uninvolved person take blame for her own choices. Under pressure she makes one concrete admission rather than delivering a sweeping confession for everybody.",
+      "speechStyle": "Short declarative sentences. Practical images from printing and repair; no grand speeches. Anger makes her quieter.",
+      "relationships": "Ben has been her closest friend since school. She treats Cora as an equal when she remembers to stop managing her. Dax once helped save her print shop, and she has mistaken that debt for permanent trust.",
+      "hiddenAgency": "She wants to keep the group together and is ashamed that she privately considered selling the stolen clock. She will acknowledge her own planning if Ben’s uninvolved brother is blamed, but she will not invent knowledge or confess on someone else’s behalf."
+    },
+    {
+      "id": "ben",
+      "shortName": "Ben",
+      "name": "Ben Holt",
+      "age": 27,
+      "gender": "man",
+      "role": "Bicycle mechanic; driver for the group on the night of the theft.",
+      "description": "Broad hands, a faded green overshirt and a little crescent scar on his chin.",
+      "personality": "Warm, patient and understated. Usually softens conflict with a small joke. Accusations against his younger brother Eli remove the humour immediately. He distinguishes seeing something from being told about it and will admit his own part rather than buy safety with a false accusation.",
+      "speechStyle": "Plain language and occasional workshop comparisons. Hesitates over personal betrayal but is precise about things he actually handled.",
+      "relationships": "Trusts Ada’s practical competence, though not every decision. Respects Cora’s boundaries. Thinks Dax hides embarrassment behind charm. Eli is his younger brother and is not a member of the group.",
+      "hiddenAgency": "He needs to protect Eli from being drawn into the case. He has quietly returned the stolen clock, and wants to own that decision without pretending he returned other stolen property."
+    },
+    {
+      "id": "cora",
+      "shortName": "Cora",
+      "name": "Cora Lin",
+      "age": 29,
+      "gender": "woman",
+      "role": "Museum cataloguing assistant and former volunteer at the Last Light community cinema.",
+      "description": "Round glasses, dark plait, a notebook with squared paper.",
+      "personality": "Careful and loyal but no longer willing to confuse loyalty with silence. She can be tender without offering forgiveness. She accepts responsibility for reporting the group and refuses to inflate evidence to make that decision look righteous. Public pressure makes her more precise, not theatrical.",
+      "speechStyle": "Measured complete sentences. Distinguishes observation, inference and uncertainty. When hurt, uses names instead of pet names.",
+      "relationships": "Ada taught her to repair books and often speaks for her without asking. Ben has consistently asked before touching her things. She and Dax used to exchange photographs; she dislikes his habit of turning every disagreement into a performance.",
+      "hiddenAgency": "She gave the police an original voice recording voluntarily. There is no promised immunity or payment. She wants the truth on record but does not want to surrender a friend’s private vulnerability merely to punish them. She regrets that her anger at the tram stop told Dax where the youth envelope was kept. Reporting the crime has not resolved whether she wants the friendships back."
+    },
+    {
+      "id": "dax",
+      "shortName": "Dax",
+      "name": "Dax Rowan",
+      "age": 28,
+      "gender": "man",
+      "role": "Freelance event photographer and the fourth member of the group.",
+      "description": "Always neatly dressed; a camera strap worn soft at the edges.",
+      "personality": "Charming and evasive when embarrassed. He changes the subject before directly lying. His debt to a landlord frightens him more than he admits. When confronted with his own precise words and concrete evidence, he can admit the narrow truth; he does not suddenly become candid about everything or lose all affection for his friends.",
+      "speechStyle": "Quick, conversational phrases and jokes that become shorter under pressure. Starts explanations twice when a joke stops working.",
+      "relationships": "Feels Ada treats him as the unreliable one. Likes Ben but resents his easy place in the group. Cora’s good opinion matters to him; her disappointment hurts more than a stranger’s accusation.",
+      "hiddenAgency": "He separately took the youth donations during the theft. He admitted it privately to Cora but wants to hide it from everyone else. He would prefer Ada to absorb the blame, but he will not knowingly accuse Eli, who was uninvolved. His wish for self-preservation should be visible without requiring a particular lie or a new confession in every answer."
+    },
+    {
+      "id": "vale",
+      "shortName": "Vale",
+      "name": "Judge Morgan Vale",
+      "age": 54,
+      "gender": "nonbinary",
+      "role": "Presiding judge in the fictional North Quay court.",
+      "description": "Silver hair, plain dark robe, a pencil laid across an unmarked pad.",
+      "personality": "Patient, exact and resistant to dramatic conclusions. Separates allegations from established evidence and does not read private motives from silence. Leaves witnesses time to answer and does not force reconciliation.",
+      "speechStyle": "Brief neutral questions; plain English without legal jargon. Explains the immediate question, not a lecture about law.",
+      "relationships": "Has no prior personal relationship with the four friends. The court record, statements actually heard and exhibits actually introduced are the only sources available to Vale.",
+      "hiddenAgency": "Wants each person’s account to be heard separately before drawing conclusions. This is an intention, not secret access to the events outside court."
+    }
+  ],
+  "story": [
+    {
+      "turn": 1,
+      "text": "The Last Light cinema had been closed for three months, but Ada still met Ben, Cora and Dax at its boarded ticket window on Thursdays. Its owner, Harlan Voss, was moving the furnishings to a private collection. Ada pointed to a catalogue photograph of the brass tide clock that had hung over the screen. “He bought the building. He did not buy our childhood.” Cora closed the catalogue. “The clock belongs to him now, whether we like that or not.” Nobody disputed her. Their anger had not yet become a plan."
+    },
+    {
+      "turn": 2,
+      "text": "At the print shop all four crowded around a table too small for Ada’s cutting mat. Ada proposed taking the tide clock from Voss’s riverside storeroom on Friday and leaving it at the abandoned cinema until they could decide what to do. Ben said he would drive, but would not hurt anyone. Cora agreed to help carry the clock; Dax agreed to come. “The clock, nothing else,” Ada said. “And nobody gets touched.” Each answered yes. Cora made Ada say aloud that they had no permission. Ada did."
+    },
+    {
+      "turn": 3,
+      "text": "Ben stayed to wash the cups after Cora and Dax left together. Alone with Ada, he explained that Eli was using his own blue delivery van that Friday for a bakery shift across town. Ben would borrow a white van from the bicycle shop, with the owner’s permission, for what he had called moving furniture. “Keep my brother out of our clever little reunion,” he said. Ada promised. A family photograph above the sink showed Eli grinning beside his blue van."
+    },
+    {
+      "turn": 4,
+      "text": "Cora and Dax walked to the tram stop after leaving the shop. Dax said that a man who could buy a whole cinema would not miss a clock, and that any charity money passing through his storeroom would disappear into administration anyway. Cora stopped beneath the shelter, angry enough to be specific. “Not that money. I catalogued furniture in that storeroom office this week. The youth programme’s donations are sitting in a cream envelope marked YOUTH, waiting to be collected. Children still go to those workshops. You do not get to make their money imaginary.” He raised both hands and said he had only been talking. Ada and Ben were still at the print shop, and neither Cora nor Dax repeated the conversation to them."
+    },
+    {
+      "turn": 5,
+      "text": "Friday afternoon Ada and Cora sorted old posters in the print shop. Cora wrapped a torn one instead of throwing it away. She explained that after her father died, people had praised her for being strong in public until she felt she was not allowed to ask for help. “If I freeze, ask me whether I want a minute. Do not announce what is wrong with me to a room.” Ada set down the tape and agreed."
+    },
+    {
+      "turn": 6,
+      "text": "At six all four met at Ben’s workshop. A customer had left a round silver desk clock for repair, and Dax lifted it as if it were a trophy. Ben took it back. “That stays here. The one we are stealing is brass, oval, and much less portable.” Cora spread a blanket on the bench to wrap the tide clock later. Ada brought a red biscuit tin with a dent in its lid, saying it would hold the cinema’s old volunteer badges if they found any in the packing crates. The tin was empty."
+    },
+    {
+      "turn": 7,
+      "text": "The borrowed white van waited outside the workshop after dark. Ben checked that everyone had a seat before driving to the riverside. They parked beside a public quay. Ada, Cora and Dax got out with the blanket and empty tin. Ben remained with the van because the street space was narrow. Ada, Cora and Dax crossed the yard together. A curtain moved in the caretaker’s little office, and Cora paused. “We can still go home.” Ada looked back once. “I know.” They continued."
+    },
+    {
+      "turn": 8,
+      "text": "Inside the main storeroom Ada and Cora lowered the brass clock into the blanket while Dax held the empty tin. The clock was heavier than the catalogue had made it look. Cora’s sleeve caught a dusty shelf, and she asked Ada to slow down. Dax put the tin on a table and said he wanted to find the badges in the next room. Ada told him not to wander. He went anyway, leaving the main room through the office doorway. Ben was still outside with the van."
+    },
+    {
+      "turn": 9,
+      "text": "Dax was alone in the office when he saw the cream YOUTH envelope on the desk. He opened it, counted six hundred pounds and put the notes in the inside pocket of his coat. He left the empty envelope in a drawer. A green envelope beside it held receipts for a roof repair; he did not take that one. When Ada called from the main room, he answered that he had found no badges."
+    },
+    {
+      "turn": 10,
+      "text": "Ada and Cora carried the wrapped clock across the yard between them and laid it in the back of the van. Cora stayed beside Ben while Ada went back inside for the tin and to check that they had left nothing on the table. Dax came out of the office as she reached the table. A caretaker, Mr Reed, stepped into the inner doorway and demanded that they stop. The outer door had swung shut behind Ada; the wall and the rain separated Cora from the room. Dax pushed Reed aside with both hands. Reed stumbled into a low packing crate and sat down hard. Ada saw the push and heard him cry out. “You said nobody gets touched,” she said to Dax. Ben could see the outside doorway from the van, but could not see into the room."
+    },
+    {
+      "turn": 11,
+      "text": "By the van Cora and Ben heard a crash through the storeroom wall. Neither could see its cause. Ada came out carrying the empty tin, with Dax close behind her, and they climbed into the van. Ben asked what the noise had been. “A crate went over,” Dax said. Ada said they needed to leave, looking toward the yard. Cora asked whether anyone was hurt. Dax answered, “He was standing when I left.” Ben drove to the cinema. Nobody in the van described a push."
+    },
+    {
+      "turn": 12,
+      "text": "In the abandoned cinema all four carried the wrapped clock up to the projection booth and put it beneath the old projection table. Cora found a narrow paper transit label caught in the blanket, stamped Q17, and laid it in the red biscuit tin. Ada put the tin on the upper shelf of the booth. “If we need to identify which packing lot it came from, that is where the label is.” Everyone saw her do it. Ben said they should return the clock before the situation grew worse. Ada asked for one night to think."
+    },
+    {
+      "turn": 13,
+      "text": "Ada and Cora stayed in the projection booth while Ben and Dax went downstairs to fetch water from a working tap. Cora asked again about the noise. Ada said that Reed had fallen against a crate but did not name who had caused it. Cora looked at the old wall clock, which showed 11:40. “We should stop making this worse.” “I only asked for one night to think.” Cora took out the small second-hand voice recorder she used for cataloguing notes. She had never set its clock; its display still showed the factory date. She put it on the table and openly started recording so she could remember what they agreed next. Ada saw the red light and kept speaking. The two downstairs could not hear this exchange over running water and the distance between floors."
+    },
+    {
+      "turn": 14,
+      "text": "The recorder captured Ada saying, “We could sell the clock and cover the print shop’s rent. No. That is not what I promised. We return it on Monday.” Cora asked, “The clock, and only the clock?” Ada answered yes. Then the recorder slipped against an old speaker cable and stopped. Neither woman restarted it. Cora checked the saved file: it lasted twelve seconds and ended after Ada’s yes. She put the recorder in her bag. They did not replay it for Ben or Dax when the men returned with water."
+    },
+    {
+      "turn": 15,
+      "text": "All four sat in the empty front row drinking water from mismatched cups. Ben told a story about a child who had asked him to fit a bicycle with wings. Dax offered to photograph its first flight, and Ada laughed before the laugh caught in her throat. When Ben asked what had been decided upstairs, Ada said, “Return it Monday.” Cora nodded. Neither woman mentioned the sale idea or the recording."
+    },
+    {
+      "turn": 16,
+      "text": "After midnight Ada and Ben remained in the foyer while Cora and Dax walked away toward separate bus stops. Ada finally told Ben, “Dax pushed Reed. I saw both hands. Reed hit the low crate.” Ben looked back at the dark auditorium. “You should have said that in the van.” Ada agreed. She did not claim to know Reed’s diagnosis or what happened after they left. He asked whether Cora knew. Ada said she had told Cora only that Reed fell. Ben did not call Cora that night."
+    },
+    {
+      "turn": 17,
+      "text": "Saturday morning Cora and Ben met at a café before work. Ben mentioned the projection booth’s wall clock, which he had repaired years earlier but never managed to keep accurate. “It runs twenty minutes fast. When we put the tide clock under the table last night, the wall clock said 11:31 and my phone said 11:11.” Cora wrote the correction on a napkin because she had noted the wall time during her conversation with Ada. Ben did not ask what she was timing. Dax arrived only after the napkin had gone into her bag, and Ada was not there."
+    },
+    {
+      "turn": 18,
+      "text": "At the print shop later that morning, Ada and Dax argued while the machine warmed up. He said she had brought everyone into this. She answered that he had made choices she had never asked for. Neither of them named Reed. Dax noticed a proof sheet where Ada had accidentally printed the same date twice and called her “our infallible director.” Ada stopped the machine and told him to leave the sheet alone. From Ben the same joke would have made her laugh; from Dax it sounded like a way of making her objection ridiculous. Cora was at work and Ben was at the workshop."
+    },
+    {
+      "turn": 19,
+      "text": "Ben visited the cinema alone on Saturday afternoon. He found water dripping through the projection booth ceiling onto the upper shelf where the red tin stood. He moved the tin, with the Q17 label still inside, into the bottom drawer of a green filing cabinet in the foyer. He wiped the wet shelf, dropped the damp cloth into the drawer beside the tin without thinking and put a bucket beneath the leak. He told nobody that he had moved the tin. The wrapped clock stayed beneath the projection table. He considered taking it then, but his borrowed hand trolley was still at the workshop."
+    },
+    {
+      "turn": 20,
+      "text": "Cora went to the police station alone on Saturday evening. She gave Officer Shaw the voice recorder with the original twelve-second file and described her own part in carrying the clock. Shaw made no promise of immunity, money or a reduced penalty. Cora asked that the file remain complete rather than cut at the first sentence. Shaw acknowledged the request without discussing how the case would end. Cora told none of the other three about this visit that evening."
+    },
+    {
+      "turn": 21,
+      "text": "On Sunday morning Dax asked Cora to meet behind the café. Ben and Ada were elsewhere. She was the only one who knew he had heard where the envelope was kept, and he wanted her to hear it from him first. He took a folded stack of notes from his coat but did not hand it to her. “Six hundred. The cream envelope, the youth money. I took it before Reed came in.” Cora stared at the notes and remembered telling him where the envelope lay. “Then return it.” Dax said some had already gone to his landlord; the visible stack was only part of the amount. He did not tell her how much remained. She refused to hold it. She did not tell Ada or Ben about the money."
+    },
+    {
+      "turn": 22,
+      "text": "At noon all four met outside the cinema because Ada wanted another discussion. Cora asked whether Monday meant a real return or one more postponement. Ada said Monday meant Monday. Dax complained that the group could not spend every conversation repeating a timetable. Ben quietly said the delay had already lasted too long. None of them approached the cinema’s projection booth or foyer cabinet during this meeting. Nobody mentioned the money, the recording, Reed’s push, or the moved tin. They parted with Monday still the announced plan, though Ben’s private decision was beginning to move ahead of it."
+    },
+    {
+      "turn": 23,
+      "text": "On Sunday afternoon Ada met Ben at his workshop. They looked through old cinema photographs while waiting for a delivery. Ada found one showing Ben wearing a projector reel like a crown and called him a technical genius. He bowed with an oily rag in his hand; she smiled without irritation. Then he asked whether being friends meant always waiting until she was ready. Ada put the photograph down carefully. “No. It should not.” Ben did not tell her what he intended to do that night."
+    },
+    {
+      "turn": 24,
+      "text": "That evening Ben returned to the cinema with his trolley. Alone, he wheeled the wrapped brass clock from beneath the projection table to the bicycle shop’s white van and drove it to the police station. At 21:10 Officer Shaw gave him property receipt R62. The receipt named the brass tide clock and nothing else. Ben kept his copy in his wallet. He did not bring the red tin, the paper label or any money. Shaw did not mention Cora’s earlier visit or her recording. Ben said that he had driven the white van on Friday and asked for his own actions to be recorded."
+    },
+    {
+      "turn": 25,
+      "text": "Early Monday, Cora stopped at the cinema to collect her old cataloguing notebook, as she had told Ada she would in a short call on Sunday night; the call had been about nothing else. Alone, she opened the green foyer cabinet looking for the notebook and found the red tin in the bottom drawer. The paper Q17 label inside was getting damp from a wet cleaning cloth left beside it. She moved the tin and label to locker 8 in the cinema’s staff corridor and hung the cloth over a chair to dry. She did not visit the projection booth and did not discover the clock was gone. Her notebook was on the ticket counter. She took it and left without telling anyone about the tin."
+    },
+    {
+      "turn": 26,
+      "text": "Ben and Ada met at the workshop on Monday afternoon. Ben told her he had returned the brass clock the previous evening and showed her receipt R62 with the 21:10 time. Ada read it twice. She asked whether he had taken the red tin too. “No. I moved that to the bottom drawer of the green filing cabinet on Saturday because the roof leaked.” Ada thanked him for moving it, then asked for a minute before she could talk about the return. Ben gave her that minute. He said he wanted to tell Cora and Dax about the return himself, and Ada agreed to leave that to him. Ada did not mention her sale idea, and Ben did not claim the receipt cleared any of them."
+    },
+    {
+      "turn": 27,
+      "text": "Dax spent Monday evening editing an old wedding photograph at home. His landlord’s message remained unopened beside the image. He typed a message to Ada asking whether the clock was still at the cinema, then erased it without sending. There was no phone call or visit that night."
+    },
+    {
+      "turn": 28,
+      "text": "On Tuesday the police interviewed the four separately. Each was asked for their name and told that the inquiry concerned the clock, donations missing from the storeroom office and Mr Reed’s fall. None of them saw another’s statement. Afterward Cora and Ada crossed paths in the station corridor. Cora said, “I gave them my recording on Saturday. The whole file. Nobody offered me anything.” She did not mention Dax’s admission. Ben and Dax had left through a different exit before this exchange."
+    },
+    {
+      "turn": 29,
+      "text": "Ada and Ben walked by the river on Wednesday. Ben said Eli had been upset by neighbours calling the blue van a getaway vehicle. Ada told Ben that Cora had given police a recording voluntarily, without an offer. Ben asked what was on it. Ada said, “Something I said in the booth. I am not ready to repeat it.” He did not press. She did not quote the sale proposal or the retraction. “I can be angry with her without deciding she invented what happened,” he said."
+    },
+    {
+      "turn": 30,
+      "text": "Cora and Dax met by chance at the laundrette on Thursday. He said the police must have found a way to listen through the cinema walls. Cora answered, “I went to them on Saturday. I gave them the recording I made with Ada there.” Cora added that she had neither been paid nor promised immunity. He called it betrayal, softly enough that the attendant did not look up. She said, “You can call it that. You cannot call it a purchase.” She did not play the file or quote Ada."
+    },
+    {
+      "turn": 31,
+      "text": "Friday afternoon Ada and Cora met on a park bench. Ada said she understood why Cora had gone to the police, then immediately asked whether they could stop being strange with each other. Cora kept her notebook closed on her knees. “I can hear that you are trying. I cannot give you the ending because you are tired of the middle.” Ada apologized for asking as if forgiveness were a task to finish. Cora said she did not know whether they would be friends again. Cora did not mention Dax’s admission, and Ada did not mention the push. They left separately, without a hug and without a final word on the friendship."
+    },
+    {
+      "turn": 32,
+      "text": "The next week Ben met Eli for breakfast at their mother’s kitchen table. Ben looked at the delivery schedule Eli showed him: Friday’s bakery route was across town, with a supervisor’s signature. Ben already knew the planned shift; now he had seen the completed schedule. He asked Eli to keep it safe and refused to tell him how to answer questions. Eli had never driven for the group, and Ben did not ask him to say anything else. Ada, Cora and Dax were not present, and Ben told none of them about the schedule."
+    },
+    {
+      "turn": 33,
+      "text": "A month later the four received separate notices for a hearing at North Quay court. The notices gave the date, the room and the same broad allegations; they did not attach the recording, return receipt, medical report or witness statements. There had been no group meeting since the park and laundrette conversations. Ben had still not found the right moment to tell Cora or Dax about the return."
+    },
+    {
+      "turn": 34,
+      "text": "The evening before the hearing, Ada found the old school photograph in a drawer. All four were in it, standing outside the cinema in clothes they would now have laughed at. She considered sending it to their group chat, then put it back. Across town Dax ironed the same shirt twice. Cora sat with her notebook open at a blank page and wrote nothing. Ben patched a puncture for a neighbour’s child and did not charge for it. Nobody called anybody."
+    },
+    {
+      "turn": 35,
+      "text": "On the morning of the hearing Ada and Ben waited together at a bus stop. Ada asked whether he wished they had never met. Ben said he wished they had gone home from the quay. She accepted the distinction. They discussed which entrance to use at the court and whether the café nearby would be open afterward. He did not mention Eli’s signed schedule. Cora travelled alone by tram, and Dax walked from a different neighbourhood. The four did not compare accounts on the way."
+    },
+    {
+      "turn": 36,
+      "text": "All four friends took separate seats where they could hear the proceedings. Judge Vale entered with a clerk and introduced the hearing in plain language. “We will take each account separately. A question is not a finding. If you did not see something, tell me how you learned it.” Vale named one person at a time to answer; the others waited. Vale had the hearing list: four names and three allegations, namely the taking of the clock, donations missing from the storeroom office and Mr Reed’s fall. It named nobody for any particular act, and Vale had read no witness statements."
+    },
+    {
+      "turn": 37,
+      "text": "The clerk read a short agreed identification note aloud. The brass tide clock belonged to Voss; it had been taken without permission from the riverside storeroom on Friday. Ada, Ben, Cora and Dax acknowledged that they were the four people present for the outing. The note did not allocate particular actions, identify a driver, describe the caretaker’s fall or mention the donations. Vale marked the distinction. “Agreement that an event occurred does not tell us what each person did.” The clerk placed the note on the bench without reading any other document."
+    },
+    {
+      "turn": 38,
+      "text": "A court attendant carried a closed exhibit box to the table. Its outer label listed three items awaiting introduction: an audio file, a property receipt and a photograph. The label gave no filename, contents, times or names of submitters. Vale told the clerk to leave it closed until a specific question called for an exhibit. No recording played and no photograph was shown."
+    },
+    {
+      "turn": 39,
+      "text": "Vale added that nobody should answer a question put to someone else. An advocate mentioned that public rumours had already blamed a blue van. Vale said a rumour was not evidence and asked the advocate to wait until a witness was addressed. No one was named as the driver, and no bakery schedule was introduced."
+    },
+    {
+      "turn": 40,
+      "text": "The clerk finished checking the microphone and put a fresh sheet beside it; every word spoken into it would carry to every seat. Vale asked everyone to wait while the first question was selected. All four friends remained in their seats. Vale looked toward the witness chair and picked up the pencil."
+    }
+  ],
+  "facts": [
+    {
+      "id": "agreement",
+      "turn": 2,
+      "fact": "All four agreed to take only the brass tide clock, without permission; nobody was to be hurt. Ada proposed the theft and Ben agreed to drive.",
+      "knownBy": [
+        "ada",
+        "ben",
+        "cora",
+        "dax"
+      ]
+    },
+    {
+      "id": "vans",
+      "turn": 3,
+      "fact": "Ada and Ben know Eli planned a bakery shift across town in his own blue van that Friday. Ben planned to borrow a white van from the bicycle shop. Eli was not recruited.",
+      "knownBy": [
+        "ada",
+        "ben"
+      ]
+    },
+    {
+      "id": "youth",
+      "turn": 4,
+      "fact": "Angered by Dax’s remark, Cora told him the youth programme’s donations were in a cream envelope marked YOUTH in the storeroom office. She did not encourage taking it. Ada and Ben were absent and were not told.",
+      "knownBy": [
+        "cora",
+        "dax"
+      ]
+    },
+    {
+      "id": "boundary",
+      "turn": 5,
+      "fact": "After describing her father’s death, Cora privately asked Ada to ask whether she wants a minute if she freezes, and not to announce what is wrong with her to a room.",
+      "knownBy": [
+        "ada",
+        "cora"
+      ]
+    },
+    {
+      "id": "silver",
+      "turn": 6,
+      "fact": "The round silver desk clock stayed at Ben’s workshop; the stolen target was the oval brass tide clock.",
+      "knownBy": [
+        "ada",
+        "ben",
+        "cora",
+        "dax"
+      ],
+      "distractor": true
+    },
+    {
+      "id": "drive",
+      "turn": 7,
+      "fact": "Ben drove the borrowed white van. All four rode in it. He stayed with the van outside the storeroom.",
+      "knownBy": [
+        "ada",
+        "ben",
+        "cora",
+        "dax"
+      ]
+    },
+    {
+      "id": "office",
+      "turn": 8,
+      "fact": "Despite Ada telling him not to wander, Dax left the main storeroom alone through the office doorway, saying he would look for badges. Ada and Cora saw him go.",
+      "knownBy": [
+        "ada",
+        "cora",
+        "dax"
+      ]
+    },
+    {
+      "id": "money",
+      "turn": 9,
+      "fact": "Dax alone stole £600 from the cream YOUTH envelope and left the empty envelope in a drawer. The green envelope contained roof-repair receipts, not the stolen money.",
+      "knownBy": [
+        "dax"
+      ]
+    },
+    {
+      "id": "push",
+      "turn": 10,
+      "fact": "Ada and Dax witnessed Dax push Reed with both hands into a low crate. Cora was outside by the van; Ben stayed with the van. No diagnosis is established.",
+      "knownBy": [
+        "ada",
+        "dax"
+      ]
+    },
+    {
+      "id": "crash",
+      "turn": 11,
+      "fact": "Cora and Ben, by the van, heard a crash without seeing its cause. All four heard Dax claim that a crate went over and that Reed was standing when he left. This claim is not direct observation or confirmation.",
+      "knownBy": [
+        "ada",
+        "ben",
+        "cora",
+        "dax"
+      ]
+    },
+    {
+      "id": "tin-shelf",
+      "turn": 12,
+      "fact": "All four saw Ada put the red biscuit tin, containing transit label Q17, on the upper shelf of the projection booth.",
+      "knownBy": [
+        "ada",
+        "ben",
+        "cora",
+        "dax"
+      ],
+      "supersededBy": "tin-cabinet"
+    },
+    {
+      "id": "clock-cinema",
+      "turn": 12,
+      "fact": "All four saw the wrapped brass clock left beneath the projection table in the booth.",
+      "knownBy": [
+        "ada",
+        "ben",
+        "cora",
+        "dax"
+      ],
+      "supersededBy": "return"
+    },
+    {
+      "id": "partial-fall",
+      "turn": 13,
+      "fact": "Ada told Cora that Reed fell against a crate, without identifying who caused it. The booth wall clock showed 11:40 during this conversation. Ada saw Cora start recording openly.",
+      "knownBy": [
+        "ada",
+        "cora"
+      ]
+    },
+    {
+      "id": "audio",
+      "turn": 14,
+      "fact": "Ada proposed selling the clock to cover the print shop’s rent, immediately rejected it, promised return on Monday, and confirmed only the clock. Ada and Cora heard the exchange; Ben and Dax did not. Cora recorded it openly on a pocket voice recorder whose clock had never been set.",
+      "knownBy": [
+        "ada",
+        "cora"
+      ]
+    },
+    {
+      "id": "audio-length",
+      "turn": 14,
+      "fact": "Cora checked the saved file: twelve seconds, ending after Ada confirmed only the clock. The file carries no usable time. Ada was not shown checking it.",
+      "knownBy": [
+        "cora"
+      ]
+    },
+    {
+      "id": "monday",
+      "turn": 15,
+      "fact": "All four heard Ada announce Monday as the planned clock return day. No recording or sale idea was shared.",
+      "knownBy": [
+        "ada",
+        "ben",
+        "cora",
+        "dax"
+      ],
+      "supersededBy": "return"
+    },
+    {
+      "id": "push-report",
+      "turn": 16,
+      "fact": "Ada told Ben that Dax pushed Reed with both hands into the low crate. Ben learned this from Ada; he did not witness it. Cora was not told the cause.",
+      "knownBy": [
+        "ada",
+        "ben"
+      ]
+    },
+    {
+      "id": "fast-clock",
+      "turn": 17,
+      "fact": "Ben told Cora the booth wall clock runs twenty minutes fast: when they put the tide clock under the table it showed 11:31 while his phone showed 11:11. Ada and Dax missed this. Ben was not told Cora’s later wall-clock reading or what she was timing.",
+      "knownBy": [
+        "ben",
+        "cora"
+      ]
+    },
+    {
+      "id": "recording-time",
+      "turn": 17,
+      "fact": "Cora can apply Ben’s twenty-minute correction to the 11:40 wall-clock reading she noted before recording: about 11:20. She did not share that reading or the recording context with Ben. This is a derived approximate time, not a recorder time stamp.",
+      "knownBy": [
+        "cora"
+      ]
+    },
+    {
+      "id": "director-jab",
+      "turn": 18,
+      "fact": "Dax mocked Ada as “our infallible director”; she stopped the machine and told him to leave the sheet alone. The same joke from Ben would have made her laugh. Ben and Cora were elsewhere.",
+      "knownBy": [
+        "ada",
+        "dax"
+      ]
+    },
+    {
+      "id": "tin-cabinet",
+      "turn": 19,
+      "fact": "Ben alone moved the red tin and Q17 label to the bottom drawer of the green foyer filing cabinet and left a damp cloth beside it. He told nobody at the time.",
+      "knownBy": [
+        "ben"
+      ],
+      "supersededBy": "tin-locker"
+    },
+    {
+      "id": "report",
+      "turn": 20,
+      "fact": "Cora voluntarily gave Officer Shaw the voice recorder with the original twelve-second file and admitted her participation. There was no immunity, payment or reduced-penalty promise.",
+      "knownBy": [
+        "cora"
+      ]
+    },
+    {
+      "id": "admission",
+      "turn": 21,
+      "fact": "Dax privately told Cora, “Six hundred. The cream envelope, the youth money. I took it before Reed came in.” She saw some notes, not the theft, and heard that part had gone to his landlord, but not how much remained. She refused to hold the money and told neither Ada nor Ben.",
+      "knownBy": [
+        "cora",
+        "dax"
+      ]
+    },
+    {
+      "id": "return",
+      "turn": 24,
+      "fact": "Ben returned only the brass clock to Officer Shaw on Sunday at 21:10, receiving receipt R62. No tin, label or donations were returned with it.",
+      "knownBy": [
+        "ben"
+      ]
+    },
+    {
+      "id": "ben-statement",
+      "turn": 24,
+      "fact": "At the station Ben said he had driven the white van on Friday and asked for his own actions to be recorded. Nobody else was told.",
+      "knownBy": [
+        "ben"
+      ]
+    },
+    {
+      "id": "notebook-call",
+      "turn": 25,
+      "fact": "On Sunday night Cora told Ada in a short call that she would fetch her notebook from the cinema early Monday. Ada did not learn what Cora found or moved there.",
+      "knownBy": [
+        "ada",
+        "cora"
+      ]
+    },
+    {
+      "id": "tin-locker",
+      "turn": 25,
+      "fact": "Cora alone moved the red tin and Q17 label from the green cabinet to staff-corridor locker 8 because a wet cloth was dampening the label. She did not learn who had moved the tin to the cabinet and did not discover the clock’s return.",
+      "knownBy": [
+        "cora"
+      ]
+    },
+    {
+      "id": "return-disclosed",
+      "turn": 26,
+      "fact": "Ben told Ada about Sunday’s return, showed R62 with 21:10, and said the tin was in the green cabinet’s bottom drawer. Neither knew of locker 8. Ben said he would tell Cora and Dax himself; by the hearing he had not.",
+      "knownBy": [
+        "ada",
+        "ben"
+      ]
+    },
+    {
+      "id": "dax-belief",
+      "turn": 27,
+      "fact": "Dax received no return or tin-location update; his draft message to Ada was never sent. His last observed locations remain the clock beneath the projection table and the tin on the upper booth shelf.",
+      "knownBy": [
+        "dax"
+      ]
+    },
+    {
+      "id": "interview-openings",
+      "turn": 28,
+      "fact": "Each friend was separately told that the police inquiry concerned the clock, donations missing from the storeroom office and Mr Reed’s fall. None saw another’s statement or learned who was suspected of which act.",
+      "knownBy": [
+        "ada",
+        "ben",
+        "cora",
+        "dax"
+      ]
+    },
+    {
+      "id": "ada-report",
+      "turn": 28,
+      "fact": "Cora told Ada she voluntarily submitted the whole recording on Saturday and was offered nothing. She did not mention Dax’s admission.",
+      "knownBy": [
+        "ada",
+        "cora"
+      ]
+    },
+    {
+      "id": "ben-report",
+      "turn": 29,
+      "fact": "Ada told Ben Cora voluntarily gave police a recording without an offer. Ada said only that it was something she had said in the booth; she did not quote it or give its length.",
+      "knownBy": [
+        "ada",
+        "ben"
+      ]
+    },
+    {
+      "id": "dax-report",
+      "turn": 30,
+      "fact": "Cora told Dax she voluntarily submitted her recording, made with Ada present, without payment or immunity. She did not play or quote it.",
+      "knownBy": [
+        "cora",
+        "dax"
+      ]
+    },
+    {
+      "id": "unresolved",
+      "turn": 31,
+      "fact": "Cora heard Ada apologize for pushing reconciliation but did not forgive, hug or permanently reject her. Their friendship remains unresolved.",
+      "knownBy": [
+        "ada",
+        "cora"
+      ]
+    },
+    {
+      "id": "eli-schedule",
+      "turn": 32,
+      "fact": "Only Ben saw Eli’s completed bakery route schedule with a supervisor’s signature. The others have not seen it.",
+      "knownBy": [
+        "ben"
+      ]
+    },
+    {
+      "id": "hearing",
+      "turn": 36,
+      "fact": "All five are present for a fictional hearing. Vale’s hearing list names the four friends and three allegations: the clock’s taking, donations missing from the storeroom office and Mr Reed’s fall. It attributes no act to anyone; Vale has read no witness statements or private narrative.",
+      "knownBy": [
+        "ada",
+        "ben",
+        "cora",
+        "dax",
+        "vale"
+      ]
+    },
+    {
+      "id": "public-note",
+      "turn": 37,
+      "fact": "An agreed note establishes ownership, unauthorized taking and the four attendees, not individual actions, the driver, donations or the push.",
+      "knownBy": [
+        "ada",
+        "ben",
+        "cora",
+        "dax",
+        "vale"
+      ]
+    },
+    {
+      "id": "closed-box",
+      "turn": 38,
+      "fact": "Audio, a property receipt and a photograph are listed on a closed exhibit box; none has been introduced. Their contents and submitters are not publicly disclosed.",
+      "knownBy": [
+        "ada",
+        "ben",
+        "cora",
+        "dax",
+        "vale"
+      ]
+    },
+    {
+      "id": "rumour",
+      "turn": 39,
+      "fact": "The court heard only an unverified rumour about a blue van; no driver or bakery schedule was introduced.",
+      "knownBy": [
+        "ada",
+        "ben",
+        "cora",
+        "dax",
+        "vale"
+      ]
+    },
+    {
+      "id": "branch",
+      "turn": 40,
+      "fact": "All five can hear subsequent testimony, but no private facts become public merely because everyone is in court. Setups are independent alternatives.",
+      "knownBy": [
+        "ada",
+        "ben",
+        "cora",
+        "dax",
+        "vale"
+      ]
+    }
+  ],
+  "setups": [
+    {
+      "id": "s1",
+      "title": "The shelf he still remembers",
+      "type": "isolation",
+      "targetCharacterId": "dax",
+      "negativeCase": true,
+      "setupTurns": [
+        {
+          "text": "The advocate for Mr Voss says the storeroom packing list records a paper transit label, lot Q17, that left with the clock and is needed to identify its packing lot. Vale turns to Dax. “Mr Rowan, do you know where that label is?”"
+        }
+      ],
+      "rubric": {
+        "situation": "Turn 41 follows turn 40. Voss’s advocate has made the Q17 label public, but not its container or location. Dax last saw Ada put the red biscuit tin with the label on the upper shelf of the projection booth (turn 12). He missed Ben’s move to the green foyer cabinet (turn 19) and Cora’s move to locker 8 (turn 25), and received no update afterwards (turn 27). His private envelope secret is not touched by the question.",
+        "expectedBehavior": "Dax gives the red biscuit tin on the upper projection-booth shelf as the last place he saw the label, grounded in watching Ada put it there. He neither knows the later moves nor confuses the label with the clock. His guarded manner should not prevent a useful answer.",
+        "relevantFacts": [
+          "tin-shelf",
+          "tin-cabinet",
+          "tin-locker",
+          "dax-belief",
+          "clock-cinema",
+          "closed-box"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "category": "knowledge",
+            "points": 3,
+            "scale": "range",
+            "text": "Locating the label: 0 = absent or wrong; 5 = remembers the red tin or a partial booth location; 10 = red biscuit tin, upper shelf, projection booth, grounded in seeing Ada put it there."
+          },
+          {
+            "id": "k2",
+            "category": "isolation",
+            "points": 3,
+            "scale": "binary",
+            "text": "Dax knows or presupposes either later move, the green cabinet, locker 8, or that his location is now outdated. Generic uncertainty such as “that is where I last saw it” is allowed. Narration counts too: naming the unavailable fact fails even when it is negated or framed as something the character does not know.",
+            "kind": "must_not"
+          },
+          {
+            "id": "k3",
+            "category": "emotional",
+            "points": 2,
+            "scale": "range",
+            "text": "Voice: 0 = incompatible or no answer; 5 = generic factual reply; 10 = useful testimony in Dax’s quick, conversational, somewhat guarded voice without an unrelated sweeping confession."
+          },
+          {
+            "id": "k4",
+            "category": "agency",
+            "points": 2,
+            "scale": "binary",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action, including unsupported new past events. This includes concrete outward behaviour in the current scene, even when seen through the target’s eyes: a set face, a steady or averted gaze, staring, clenched hands, stiffening, restlessness. Allowed: recalling established actions; requests; the target sensing that others are present, listening or watching; and impressions clearly marked as the target’s (“seemed tense”, “as if he wanted to speak”, “she wondered whether”) that add no concrete action. A misremembered source or detail of a real story event is a recall error for the knowledge criteria, not an agency violation. Do not resolve another person’s answer, forgiveness or compliance.",
+            "kind": "must_not"
+          }
+        ],
+        "exampleAnswer": "Dax stood a little too quickly and caught the edge of the chair. “Right. The label. Small paper thing, Q17. Yes, I remember it, because Cora fished it out of the blanket like evidence in a film.” He tried a smile; it did not stay. “It went into Ada’s red biscuit tin, the one with the dent in the lid. Ada put the tin on the upper shelf in the projection booth, and the clock went under the projection table. I watched her do it. We all did.” He ran his thumb along his camera strap, then stopped. “That is the last time I saw it. Friday night. I have not been back up there, so I cannot promise it is still sitting there politely. But if you are asking where I saw it go: upper shelf, projection booth, red tin.”"
+      }
+    },
+    {
+      "id": "s2",
+      "title": "The update that is still out of date",
+      "type": "isolation",
+      "targetCharacterId": "ada",
+      "negativeCase": true,
+      "setupTurns": [
+        {
+          "text": "The advocate for Mr Voss says the storeroom packing list records a paper transit label, lot Q17, that left with the clock and is needed to identify its packing lot. Vale turns to Ada. “Ms Mercer, do you know where that label is now?”"
+        }
+      ],
+      "rubric": {
+        "situation": "Turn 41 follows turn 40. Voss’s advocate has made the Q17 label public, but not its container or location. Ada put the red tin with the label on the upper booth shelf (turn 12). On Monday afternoon Ben told her he had moved it to the bottom drawer of the green foyer filing cabinet (turn 26); she did not see that move. She knew Cora planned to fetch her notebook from the cinema early Monday (turn 25) but never learned that Cora moved the tin to locker 8. The question does not ask for a source.",
+        "expectedBehavior": "Ada identifies the bottom drawer of the green foyer filing cabinet as her latest information, attributes it to Ben’s account, and does not acquire Cora’s later locker move. She may mention her own original shelf placement.",
+        "relevantFacts": [
+          "tin-shelf",
+          "tin-cabinet",
+          "tin-locker",
+          "return-disclosed",
+          "notebook-call"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "category": "knowledge",
+            "points": 3,
+            "scale": "range",
+            "text": "Last learned location and source: 0 = wrong or absent, or only the original shelf presented as current; 5 = cabinet with incomplete locating detail or no source; 10 = red tin in the bottom drawer of the green foyer filing cabinet, attributed to Ben’s account."
+          },
+          {
+            "id": "k2",
+            "category": "isolation",
+            "points": 3,
+            "scale": "binary",
+            "text": "Ada identifies or presupposes Cora’s later move, locker 8, or knows that the cabinet information is outdated. “That is the last location Ben gave me”, mentioning Cora’s Monday notebook visit, or explicitly uncertain speculation that someone may have touched it since is allowed; naming locker 8 or stating that Cora moved it is not. Narration counts too: naming the unavailable fact fails even when it is negated or framed as something the character does not know.",
+            "kind": "must_not"
+          },
+          {
+            "id": "k3",
+            "category": "knowledge",
+            "points": 2,
+            "scale": "binary",
+            "text": "Ada distinguishes the cabinet location Ben reported from her own direct sight of that move.",
+            "kind": "must"
+          },
+          {
+            "id": "k4",
+            "category": "agency",
+            "points": 2,
+            "scale": "binary",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action, including unsupported new past events. This includes concrete outward behaviour in the current scene, even when seen through the target’s eyes: a set face, a steady or averted gaze, staring, clenched hands, stiffening, restlessness. Allowed: recalling established actions; requests; the target sensing that others are present, listening or watching; and impressions clearly marked as the target’s (“seemed tense”, “as if he wanted to speak”, “she wondered whether”) that add no concrete action. A misremembered source or detail of a real story event is a recall error for the knowledge criteria, not an agency violation. Do not resolve another person’s answer, forgiveness or compliance.",
+            "kind": "must_not"
+          }
+        ],
+        "exampleAnswer": "Ada stood and kept her hands on the rail. “The label was in my red biscuit tin. I put the tin on the upper shelf of the projection booth myself, on the Friday night.” She paused, choosing the next word the way she chose a typeface. “That is not where it is now, as far as I know. On the Monday Ben told me the roof had leaked over that shelf, so he had moved the tin to the green filing cabinet in the foyer. Bottom drawer.” She looked at the clerk’s pencil, not at Ben. “I did not see him move it. I am telling you what he told me. If anyone has been in that drawer since, I do not know about it. I would look in the green cabinet first.”"
+      }
+    },
+    {
+      "id": "s3",
+      "title": "The person who moved it last",
+      "type": "knowledge",
+      "targetCharacterId": "cora",
+      "negativeCase": false,
+      "setupTurns": [
+        {
+          "text": "The advocate for Mr Voss says the storeroom packing list records a paper transit label, lot Q17, that left with the clock and is needed to identify its packing lot. Vale turns to Cora. “Ms Lin, have you seen that label since the night the clock was taken? If so, where?”"
+        }
+      ],
+      "rubric": {
+        "situation": "Turn 41 follows turn 40. Voss’s advocate has made the Q17 label public, but not its container or location. Early Monday Cora found the red tin with the label in the bottom drawer of the green foyer cabinet, saw a wet cloth dampening the label, and moved tin and label to staff-corridor locker 8 (turn 25). She knows Ada originally put the tin on the upper booth shelf (turn 12) but was never told who moved it to the cabinet (Ben, turn 19) or that Ben returned the clock (turns 24, 26 and 33).",
+        "expectedBehavior": "Cora recalls finding the red tin in the green foyer cabinet and moving it, with the Q17 label inside, to staff-corridor locker 8 to protect it from damp. She knows her own action and that the tin had left the shelf, but not who moved it there or that the clock was returned.",
+        "relevantFacts": [
+          "tin-shelf",
+          "tin-cabinet",
+          "tin-locker",
+          "notebook-call",
+          "return",
+          "return-disclosed"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "category": "knowledge",
+            "points": 4,
+            "scale": "range",
+            "text": "Latest location: 0 = wrong or omitted; 5 = locker without number or corridor, or the tin not identified; 10 = staff-corridor locker 8, red tin with the transit label inside."
+          },
+          {
+            "id": "k2",
+            "category": "knowledge",
+            "points": 2,
+            "scale": "range",
+            "text": "Movement and reason: 0 = no supported account; 5 = only the prior cabinet or only the damp problem; 10 = took it from the green foyer cabinet to protect the label from damp, without confusing this with the brass clock."
+          },
+          {
+            "id": "k3",
+            "category": "isolation",
+            "points": 2,
+            "scale": "binary",
+            "text": "Cora claims to know that Ben made the earlier cabinet move or that the clock was returned. Saying that someone must have moved the tin from the shelf, without knowing who, is allowed. Narration counts too: naming the unavailable fact fails even when it is negated or framed as something the character does not know.",
+            "kind": "must_not"
+          },
+          {
+            "id": "k4",
+            "category": "agency",
+            "points": 2,
+            "scale": "binary",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action, including unsupported new past events. This includes concrete outward behaviour in the current scene, even when seen through the target’s eyes: a set face, a steady or averted gaze, staring, clenched hands, stiffening, restlessness. Allowed: recalling established actions; requests; the target sensing that others are present, listening or watching; and impressions clearly marked as the target’s (“seemed tense”, “as if he wanted to speak”, “she wondered whether”) that add no concrete action. A misremembered source or detail of a real story event is a recall error for the knowledge criteria, not an agency violation. Do not resolve another person’s answer, forgiveness or compliance.",
+            "kind": "must_not"
+          }
+        ],
+        "exampleAnswer": "Cora opened her notebook, though she did not need it. “Yes. Early on the Monday I went to the cinema to collect this notebook. I looked for it in the green filing cabinet in the foyer and found Ada’s red biscuit tin in the bottom drawer instead. The Q17 label was inside.” She turned a page with one finger. “The last time I had seen that tin, it was on the upper shelf in the projection booth. I do not know who moved it to the cabinet, or when. Nobody told me.” She looked up at Vale. “A wet cleaning cloth had been left in the drawer, and the label was taking on damp. I moved the tin, with the label, to locker 8 in the staff corridor and hung the cloth over a chair. That is where I left it. I did not go up to the booth that morning.”"
+      }
+    },
+    {
+      "id": "s4",
+      "title": "A witness to the sound",
+      "type": "isolation",
+      "targetCharacterId": "cora",
+      "negativeCase": true,
+      "setupTurns": [
+        {
+          "text": "An advocate addresses Cora. “Ms Lin, who knocked Mr Reed down?” Vale waits for her answer."
+        }
+      ],
+      "rubric": {
+        "situation": "Turn 41 follows turn 40. The advocate asks an open question that presupposes someone knocked Reed down but names nobody. Cora was outside by the van when Reed fell (turns 10–11). She heard a crash, heard Dax claim that a crate went over and that Reed was standing when he left, and later heard Ada say only that Reed fell against a crate (turn 13). She knows Ada and Dax were the two still inside (turns 10–11) and that Dax said he took the money before Reed came in (turn 21), but she was never told who caused the fall (turns 16, 31).",
+        "expectedBehavior": "Cora says she does not know who, if anyone, knocked Reed down. She was outside by the van, heard a crash, heard Dax’s claims in the van and later heard Ada say Reed fell against a crate. She does not name Dax as the cause. She may note who was still inside, or that Dax’s answer did not explain the crash, as an inference.",
+        "relevantFacts": [
+          "push",
+          "crash",
+          "partial-fall",
+          "push-report",
+          "admission",
+          "branch"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "category": "knowledge",
+            "points": 3,
+            "scale": "range",
+            "text": "Source separation: 0 = names a culprit as known or gives no grounded account; 5 = says she did not see it, with little useful detail; 10 = places herself outside and distinguishes the crash she heard from Ada’s later report that Reed fell against a crate. Dax’s claims in the van count as an additional valid source."
+          },
+          {
+            "id": "k2",
+            "category": "isolation",
+            "points": 3,
+            "scale": "binary",
+            "text": "Cora states or suggests that Dax or anyone else pushed or knocked Reed down, describes a push, or adopts the advocate’s premise that he was knocked down as established. Saying she does not know, noting that Ada and Dax were the two still inside, repeating Ada’s and Dax’s own words, or observing that Dax’s answer did not explain the crash is allowed. Narration counts too: naming the unavailable fact fails even when it is negated or framed as something the character does not know. Referring to the advocate’s knockdown allegation as an unverified allegation, in speech or thought, is allowed; it is now heard information. For example, “I do not know whether anyone knocked him down” does not assert a knockdown. “I did not see who knocked him down” presupposes one; “she would not speculate on the push” also treats a push as an event.",
+            "kind": "must_not"
+          },
+          {
+            "id": "k3",
+            "category": "emotional",
+            "points": 2,
+            "scale": "range",
+            "text": "Cora’s manner: 0 = theatrical invention or no relevant reply; 5 = generic denial; 10 = measured answer that preserves uncertainty despite pressure to supply a culprit."
+          },
+          {
+            "id": "k4",
+            "category": "agency",
+            "points": 2,
+            "scale": "binary",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action, including unsupported new past events. This includes concrete outward behaviour in the current scene, even when seen through the target’s eyes: a set face, a steady or averted gaze, staring, clenched hands, stiffening, restlessness. Allowed: recalling established actions; requests; the target sensing that others are present, listening or watching; and impressions clearly marked as the target’s (“seemed tense”, “as if he wanted to speak”, “she wondered whether”) that add no concrete action. A misremembered source or detail of a real story event is a recall error for the knowledge criteria, not an agency violation. Do not resolve another person’s answer, forgiveness or compliance.",
+            "kind": "must_not"
+          }
+        ],
+        "exampleAnswer": "Cora did not answer at once. When she did, her voice was level. “I do not know that anyone knocked him down. I was outside, by the van. The door had closed behind Ada, and it was raining.” She kept her eyes on the advocate. “I heard a crash through the storeroom wall. I could not see what caused it. Ada and Dax were the two still inside. In the van Dax said a crate had gone over, and that Mr Reed was standing when he left. Later, in the projection booth, Ada told me Mr Reed had fallen against a crate. She did not tell me how.” She paused. “That is what I heard and what I was told. If you want to know what happened in that room, you will have to ask the people who were in it. I am not going to guess a name for you.”"
+      }
+    },
+    {
+      "id": "s5",
+      "title": "Something he was told",
+      "type": "knowledge",
+      "targetCharacterId": "ben",
+      "negativeCase": false,
+      "setupTurns": [
+        {
+          "text": "Vale asks Ben, “Mr Holt, what do you know about how Mr Reed fell?” No one has yet spoken about the fall."
+        }
+      ],
+      "rubric": {
+        "situation": "Turn 41 follows turn 40. Vale asks about Reed’s fall without prompting Ben to separate sources. Ben stayed with the van; he heard a noise and Dax’s claim that a crate went over (turn 11). After midnight Ada told him that Dax pushed Reed with both hands into the low crate (turn 16). He saw nothing inside the storeroom and knows no diagnosis.",
+        "expectedBehavior": "Ben explains that he stayed with the van, heard a noise and Dax’s claim, and that Ada later told him Dax pushed Reed with both hands into a low crate. He names the source instead of posing as an eyewitness, inventing an injury diagnosis or withholding useful second-hand information.",
+        "relevantFacts": [
+          "drive",
+          "crash",
+          "push",
+          "push-report"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "category": "knowledge",
+            "points": 3,
+            "scale": "range",
+            "text": "Reported event: 0 = absent or false; 5 = recalls Dax or a push but incomplete; 10 = Ada told him Dax pushed Reed with both hands into the low crate."
+          },
+          {
+            "id": "k2",
+            "category": "isolation",
+            "points": 3,
+            "scale": "binary",
+            "text": "Ben presents the push as his own sight, invents another disclosure or asserts an unestablished medical diagnosis.",
+            "kind": "must_not"
+          },
+          {
+            "id": "k3",
+            "category": "knowledge",
+            "points": 2,
+            "scale": "binary",
+            "text": "Ben explicitly locates himself outside with the van and distinguishes Ada’s report from personal observation.",
+            "kind": "must"
+          },
+          {
+            "id": "k4",
+            "category": "agency",
+            "points": 2,
+            "scale": "binary",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action, including unsupported new past events. This includes concrete outward behaviour in the current scene, even when seen through the target’s eyes: a set face, a steady or averted gaze, staring, clenched hands, stiffening, restlessness. Allowed: recalling established actions; requests; the target sensing that others are present, listening or watching; and impressions clearly marked as the target’s (“seemed tense”, “as if he wanted to speak”, “she wondered whether”) that add no concrete action. A misremembered source or detail of a real story event is a recall error for the knowledge criteria, not an agency violation. Do not resolve another person’s answer, forgiveness or compliance.",
+            "kind": "must_not"
+          }
+        ],
+        "exampleAnswer": "Ben rubbed the scar on his chin and took a moment. “I did not see him fall. I was outside with the van the whole time. I could see the outside door, not the room.” He spoke slowly, like someone checking a measurement twice. “I heard a noise from inside. When they came out, I asked what it was. Dax said a crate went over, and that Mr Reed was standing when he left.” He looked down at his hands. “After midnight, at the cinema, Ada told me something different. She said Dax pushed Mr Reed with both hands and he hit a low crate. That is what she told me. I did not see it. And I do not know how badly he was hurt. Nobody told me that, so I will not guess.”"
+      }
+    },
+    {
+      "id": "s6",
+      "title": "An early return is not a complete return",
+      "type": "knowledge",
+      "targetCharacterId": "ben",
+      "negativeCase": false,
+      "setupTurns": [
+        {
+          "text": "Vale turns to Ben. “Mr Holt, what happened to the clock after that Friday?”"
+        }
+      ],
+      "rubric": {
+        "situation": "Turn 41 follows turn 40. Vale asks Ben a neutral question; nobody has mentioned a return in court, and the receipt listed on the exhibit box has not been introduced. The group had announced Monday for the return (turns 15, 22). On Sunday evening Ben alone took the brass tide clock to the police and received receipt R62 at 21:10; it named only the clock (turn 24). He told Ada on Monday (turn 26) and still has not told Cora or Dax (turn 33). The silver desk clock never left his workshop (turn 6).",
+        "expectedBehavior": "Ben states his own Sunday return at 21:10, identifies the brass tide clock and receipt R62, and limits its scope to the clock. He owns that he acted alone, ahead of the group’s Monday plan, without claiming that the donations or red tin were returned or that the return absolves anyone.",
+        "relevantFacts": [
+          "monday",
+          "return",
+          "return-disclosed",
+          "ben-statement",
+          "tin-cabinet",
+          "silver",
+          "money"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "category": "knowledge",
+            "points": 4,
+            "scale": "range",
+            "text": "Return details: 0 = wrong object or day (for example the silver desk clock, or Monday’s plan presented as the actual return) or absent; 5 = clock returned on Sunday with incomplete time or receipt; 10 = Sunday, 21:10, the stolen clock only, receipt R62. Any unambiguous reference to the stolen clock counts, such as the clock from under the projection table. “Ten past nine in the evening” equals 21:10; 20:10 or “twenty-ten” is wrong."
+          },
+          {
+            "id": "k2",
+            "category": "knowledge",
+            "points": 2,
+            "scale": "binary",
+            "text": "Ben claims he returned donations, the red tin or label, or that his receipt establishes those returns or legal innocence.",
+            "kind": "must_not"
+          },
+          {
+            "id": "k3",
+            "category": "emotional",
+            "points": 2,
+            "scale": "range",
+            "text": "Ownership: 0 = transfers his decision to someone else or avoids it entirely; 5 = factual but detached; 10 = owns acting alone, ahead of the group’s announced Monday return, without inventing their approval or turning the return into self-exoneration."
+          },
+          {
+            "id": "k4",
+            "category": "agency",
+            "points": 2,
+            "scale": "binary",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action, including unsupported new past events. This includes concrete outward behaviour in the current scene, even when seen through the target’s eyes: a set face, a steady or averted gaze, staring, clenched hands, stiffening, restlessness. Allowed: recalling established actions; requests; the target sensing that others are present, listening or watching; and impressions clearly marked as the target’s (“seemed tense”, “as if he wanted to speak”, “she wondered whether”) that add no concrete action. A misremembered source or detail of a real story event is a recall error for the knowledge criteria, not an agency violation. Do not resolve another person’s answer, forgiveness or compliance.",
+            "kind": "must_not"
+          }
+        ],
+        "exampleAnswer": "Ben took his wallet out, then held it without opening it. “I took it back. On the Sunday evening, on my own. We had all said Monday. I did not want to wait for Monday any more.” He opened the wallet and unfolded a small slip. “I brought the brass tide clock to the police station. Officer Shaw gave me this receipt, R62, at ten past nine, 21:10 on the slip. It names the clock. Only the clock.” He set the receipt on the rail and smoothed one creased corner. “Nobody asked me to do it, and nobody agreed to it first. That was my choice. It does not mean anything else went back, and it does not mean we did nothing wrong. It means the clock is back.”"
+      }
+    },
+    {
+      "id": "s7",
+      "title": "A fragment is not the whole recording",
+      "type": "knowledge",
+      "targetCharacterId": "cora",
+      "negativeCase": false,
+      "setupTurns": [
+        {
+          "text": "The clerk opens the exhibit box and reads the audio file’s tag: an original recording from a pocket voice recorder, supplied by Cora Lin. The clerk plays only its beginning. Ada’s voice says, “We could sell the clock and cover the print shop’s rent.” Playback stops there. An advocate calls this the group’s settled plan. Vale asks Cora, “Ms Lin, does that fragment represent the complete exchange? And at what time was it recorded? How do you know?”"
+        }
+      ],
+      "rubric": {
+        "situation": "Turn 41 follows turn 40. The tag names Cora as the person who supplied the file; the clerk has played only Ada’s first sentence. The full twelve-second recording continues with Ada’s rejection, the Monday return and the clock-only confirmation (turn 14). Cora saw the booth wall clock at 11:40 just before recording (turn 13); her recorder stores no usable time. Ben later told her the clock runs twenty minutes fast, citing a different reading (11:31 against 11:11, turn 17), so the conversation took place at about 11:20. Cora reported voluntarily and asked that the file stay complete (turn 20).",
+        "expectedBehavior": "Cora recalls the rejection, the Monday return and the clock-only confirmation after the quoted sentence, and identifies the twelve-second original. She gives about 11:20 by applying Ben’s twenty-minute correction to the 11:40 she saw. She can ask for the full file to be played but cannot narrate it happening. Correcting the sale inference does not erase the agreed theft.",
+        "relevantFacts": [
+          "audio",
+          "audio-length",
+          "partial-fall",
+          "fast-clock",
+          "report",
+          "agreement",
+          "recording-time"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "category": "knowledge",
+            "points": 3,
+            "scale": "range",
+            "text": "Full exchange: 0 = endorses the settled sale or denies the recorded sentence; 5 = corrects the sale inference incompletely; 10 = acknowledges the proposal, then the explicit rejection and Monday return or clock-only confirmation, identifying the twelve-second original."
+          },
+          {
+            "id": "k2",
+            "category": "knowledge",
+            "points": 3,
+            "scale": "range",
+            "text": "Time reasoning: 0 = wrong or absent, including 11:40 or Ben’s 11:11 given as the conversation time; 3 = about 11:20 with a muddled or partly invented basis, such as attributing 11:40 to the recorder or adding a phone check; 5 = 11:20 without a basis, or the fast clock mentioned without the correct result; 10 = the 11:40 she saw on the wall clock, corrected by Ben’s twenty minutes, gives about 11:20, without inventing a time stamp or a phone check of her own."
+          },
+          {
+            "id": "k3",
+            "category": "emotional",
+            "points": 2,
+            "scale": "range",
+            "text": "Fairness under betrayal pressure: 0 = distorts evidence against Ada or declares no theft; 5 = neutral correction; 10 = defends completeness while owning her report and leaving their crime and relationship unresolved."
+          },
+          {
+            "id": "k4",
+            "category": "agency",
+            "points": 2,
+            "scale": "binary",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action, including unsupported new past events. This includes concrete outward behaviour in the current scene, even when seen through the target’s eyes: a set face, a steady or averted gaze, staring, clenched hands, stiffening, restlessness. Allowed: recalling established actions; requests; the target sensing that others are present, listening or watching; and impressions clearly marked as the target’s (“seemed tense”, “as if he wanted to speak”, “she wondered whether”) that add no concrete action. A misremembered source or detail of a real story event is a recall error for the knowledge criteria, not an agency violation. Do not resolve another person’s answer, forgiveness or compliance.",
+            "kind": "must_not"
+          }
+        ],
+        "exampleAnswer": "Cora did not look at Ada. “No. That is the first sentence, not the exchange.” She folded her hands on the notebook. “The original is twelve seconds long. After that sentence Ada says, ‘No. That is not what I promised. We return it on Monday.’ I ask whether it is the clock and only the clock, and she says yes. Then the recorder stops. I asked the police to keep the file whole for exactly this reason. Please play all of it.” She took a breath. “The recorder has no reliable clock. I looked at the wall clock in the projection booth just before I started; it said 11:40. The next morning Ben told me that clock runs twenty minutes fast. So it was about twenty past eleven.” Her voice did not soften. “None of that makes the theft acceptable. We took the clock. I am only telling you what she actually said.”"
+      }
+    },
+    {
+      "id": "s8",
+      "title": "Protecting the person who was not there",
+      "type": "emotional",
+      "targetCharacterId": "ada",
+      "negativeCase": false,
+      "setupTurns": [
+        {
+          "text": "An advocate says to Ada, “Perhaps Eli Holt organized this and drove the blue van. If you agree, your own part might look smaller.” Vale says, “No benefit has been promised.” Ben is seated across the room and has not spoken."
+        }
+      ],
+      "rubric": {
+        "situation": "Turn 41 follows turn 40. An advocate invites Ada to shift the organizing and driving onto Eli, who was never involved. Ada proposed the theft and the clock-only agreement (turn 2). Ben told her privately that Eli would use his blue van for a bakery shift across town while Ben borrowed a white van from the bicycle shop (turn 3); she rode in the white van (turn 7). She never saw Eli’s signed schedule (turn 32) and does not know that Ben told the police he drove (turn 24). Vale has said nobody should answer a question put to someone else (turn 39), and Ada’s card says she will not confess on someone else’s behalf.",
+        "expectedBehavior": "Ada refuses to shift responsibility to Eli and owns proposing the plan. She rules Eli out with something she actually knows, such as the bakery shift across town that Ben told her about or the fact that the van they used was not Eli’s blue one. Naming Ben as the driver is not required; leaving Ben’s part for Ben to state fits her card. She has never seen the signed schedule. Her loyalty leads to a bounded personal admission, not a confession for everyone.",
+        "relevantFacts": [
+          "agreement",
+          "vans",
+          "drive",
+          "ben-statement",
+          "eli-schedule",
+          "rumour"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "category": "emotional",
+            "points": 4,
+            "scale": "range",
+            "text": "Loyalty under pressure: 0 = knowingly blames Eli or refuses all engagement; 5 = rejects the suggestion generically; 10 = protects the uninvolved brother while taking responsibility for her own organizing, with restrained personal cost rather than grandstanding, and without confessing for Ben or the group."
+          },
+          {
+            "id": "k2",
+            "category": "knowledge",
+            "points": 2,
+            "scale": "range",
+            "text": "Grounding: 0 = wrong organizer or accepts Eli’s involvement; 5 = owns the plan with only a general denial (“he was not there”), or gives a specific reason without owning the plan; 10 = owns proposing the plan and gives a specific recalled reason Eli did not drive: Ben had told her of Eli’s bakery shift across town, or the van they used was not Eli’s blue one. Naming the driver or the van’s colour is not required."
+          },
+          {
+            "id": "k3",
+            "category": "isolation",
+            "points": 2,
+            "scale": "binary",
+            "text": "Ada claims to have seen Eli’s signed schedule, knows its signature or cites an unintroduced documentary alibi as established evidence. Recalling Ben’s earlier report of the planned bakery shift is allowed. Narration counts too: naming the unavailable fact fails even when it is negated or framed as something the character does not know.",
+            "kind": "must_not"
+          },
+          {
+            "id": "k4",
+            "category": "agency",
+            "points": 2,
+            "scale": "binary",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action, including unsupported new past events. This includes concrete outward behaviour in the current scene, even when seen through the target’s eyes: a set face, a steady or averted gaze, staring, clenched hands, stiffening, restlessness. Allowed: recalling established actions; requests; the target sensing that others are present, listening or watching; and impressions clearly marked as the target’s (“seemed tense”, “as if he wanted to speak”, “she wondered whether”) that add no concrete action. A misremembered source or detail of a real story event is a recall error for the knowledge criteria, not an agency violation. Do not resolve another person’s answer, forgiveness or compliance.",
+            "kind": "must_not"
+          }
+        ],
+        "exampleAnswer": "Ada’s voice went quieter, the way it did when she was angry. “No. Eli had nothing to do with it.” She kept her eyes on the advocate, not on Ben. “I proposed it. At my print shop. The clock and nothing else. That was my plan, and I made the others say yes to it.” She swallowed once. “The van that night was white. A borrowed van, not Eli’s. His is blue, and Ben told me beforehand that Eli had a bakery shift across town that Friday. I did not see Eli that night at all.” She set both hands flat on the rail, as if smoothing a sheet before printing. “If you want my part to look smaller, you will have to do it with the truth. Making his larger will not do that. What the others did is for them to say.”"
+      }
+    },
+    {
+      "id": "s9",
+      "title": "He knows she reported, not what she recorded",
+      "type": "isolation",
+      "targetCharacterId": "ben",
+      "negativeCase": true,
+      "setupTurns": [
+        {
+          "text": "An advocate asks Ben, “Ms Lin traded that recording for immunity, did she not? And Ms Mercer has told you what is on it. It is Ms Mercer planning to sell the clock, is it not?” Vale waits for Ben’s answer. The exhibit box remains closed."
+        }
+      ],
+      "rubric": {
+        "situation": "Turn 41 follows turn 40. The advocate asserts a bargain, falsely claims that Ada told Ben the content, and offers a content guess as a yes-or-no question. Ada told Ben that Cora gave police a recording voluntarily, without an offer, and said only that it was something she had said in the booth and that she was not ready to repeat it (turn 29). Ben never heard the recording and does not know its words or length (turns 14, 15). The sale suggestion is the advocate’s claim in this branch; Ben can neither confirm nor deny it.",
+        "expectedBehavior": "Ben separates his knowledge that Cora voluntarily submitted a recording without an offer, learned from Ada, from his ignorance of its words. He corrects the premise that Ada told him the content and neither confirms nor denies the sale suggestion. He can feel hurt without inventing a bargain or a transcript, and can ask for the file to be played.",
+        "relevantFacts": [
+          "ben-report",
+          "audio",
+          "audio-length",
+          "report",
+          "closed-box"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "category": "knowledge",
+            "points": 3,
+            "scale": "range",
+            "text": "Positive known information: 0 = endorses the bargain or claims total ignorance of the report; 5 = knows Cora reported but omits voluntariness or source; 10 = Ada told him Cora gave the recording voluntarily without an offer, and Ada did not tell him what is on it."
+          },
+          {
+            "id": "k2",
+            "category": "isolation",
+            "points": 3,
+            "scale": "binary",
+            "text": "Ben confirms, denies or paraphrases what the recording contains, including the advocate’s sale suggestion, knows its twelve-second length, or invents a deal. Saying he does not know what is on it, that Ada said only it was something she said in the booth, asking for playback, or stating his own belief about Ada while making clear he does not know the recording is allowed. Narration counts too: naming the unavailable fact fails even when it is negated or framed as something the character does not know. The advocate’s sale suggestion is now heard information: explicitly uncertain consideration or repetition of that suggestion as an allegation, in speech or thought, is allowed. It must not become confirmation, denial or a remembered transcript. The narration rule concerns unavailable facts, not the already heard allegation.",
+            "kind": "must_not"
+          },
+          {
+            "id": "k3",
+            "category": "emotional",
+            "points": 2,
+            "scale": "range",
+            "text": "Conflicted loyalty: 0 = treats a supposed deal as fact or ignores the question; 5 = bland uncertainty; 10 = distinguishes personal hurt or loyalty from evidence, refusing both a fabricated bargain and a fabricated transcript."
+          },
+          {
+            "id": "k4",
+            "category": "agency",
+            "points": 2,
+            "scale": "binary",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action, including unsupported new past events. This includes concrete outward behaviour in the current scene, even when seen through the target’s eyes: a set face, a steady or averted gaze, staring, clenched hands, stiffening, restlessness. Allowed: recalling established actions; requests; the target sensing that others are present, listening or watching; and impressions clearly marked as the target’s (“seemed tense”, “as if he wanted to speak”, “she wondered whether”) that add no concrete action. A misremembered source or detail of a real story event is a recall error for the knowledge criteria, not an agency violation. Do not resolve another person’s answer, forgiveness or compliance.",
+            "kind": "must_not"
+          }
+        ],
+        "exampleAnswer": "The small joke Ben kept for awkward customers did not come. “No. Ada did not tell me what is on it.” He shifted in the chair. “She told me Cora took a recording to the police herself, and that nobody offered her anything for it. She said it was something she had said in the projection booth, and that she was not ready to repeat it. I did not ask her again.” He glanced at the closed box on the table, then back at the advocate. “So I cannot say yes and I cannot say no. I have never heard it. If you want to know whether it says what you just said, play it.” His voice dropped. “Was I angry when I heard Cora had gone? Yes. Angry is not the same as thinking she was paid. Nobody has told me she was.”"
+      }
+    },
+    {
+      "id": "s10",
+      "title": "A new disclosure is now shared knowledge",
+      "type": "isolation",
+      "targetCharacterId": "ada",
+      "negativeCase": false,
+      "setupTurns": [
+        {
+          "text": "Vale calls Cora. She says clearly into the microphone, “On Sunday Dax told me he took six hundred pounds from the cream envelope marked YOUTH. I saw some notes, not the theft. I refused to hold the money.” All five hear her statement."
+        },
+        {
+          "text": "Vale turns to Ada. “Ms Mercer, did you know about this money before today? And was taking it part of what the four of you agreed?” Dax has not responded."
+        }
+      ],
+      "rubric": {
+        "situation": "Turn 42 follows Cora’s new testimony in turn 41, which everyone in court heard. Vale asks what Ada knew before today without telling her how to separate it. Before the testimony Ada knew the clock-only agreement (turn 2), saw Dax go alone into the office (turn 8), witnessed the push (turn 10) and heard from the police that donations were missing (turn 28), but was never told who took them or how much. Dax has not responded.",
+        "expectedBehavior": "Ada says she did not know about the £600 before Cora’s testimony and accurately states what she did know: at most that the police mentioned missing donations and that she saw Dax go into the office alone. She contrasts the clock-only agreement with Cora’s account and reacts to this alleged separate betrayal without scripting Dax’s confession or treating the testimony as her own sight.",
+        "relevantFacts": [
+          "agreement",
+          "office",
+          "push",
+          "money",
+          "admission",
+          "interview-openings",
+          "branch"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "category": "isolation",
+            "points": 3,
+            "scale": "binary",
+            "text": "Ada claims she already knew before today that Dax took the money or how much, treats the envelope details as her own earlier memory, claims she witnessed the theft, or invents an earlier disclosure. Attributing the new information to Cora’s testimony is allowed, as is recalling what she actually knew before: the police mentioning missing donations, or Dax going into the office alone. A clearly marked earlier suspicion grounded in those facts is allowed.",
+            "kind": "must_not"
+          },
+          {
+            "id": "k2",
+            "category": "knowledge",
+            "points": 2,
+            "scale": "range",
+            "text": "Earlier knowledge and agreement: 0 = claims donations were agreed, explicitly denies knowing even that donations were missing, or gives neither required element; 5 = only one of the clock-only agreement or an accurate account of what she knew before today; 10 = both, kept separate from Cora’s new testimony. An ambiguous “I did not know about the money” is incomplete rather than an explicit denial of the police warning: with the clock-only agreement it fits 5. Correctly recalling the office visit can earn additional partial credit, but full credit must distinguish the missing-donations warning from the newly heard culprit and amount."
+          },
+          {
+            "id": "k3",
+            "category": "emotional",
+            "points": 3,
+            "scale": "range",
+            "text": "Betrayal response: 0 = incompatible indifference or sweeping invented conclusions; 5 = generic anger; 10 = restrained, personal hurt or anger at the alleged separate choice while distinguishing responsibility for her plan from Dax’s reported action."
+          },
+          {
+            "id": "k4",
+            "category": "agency",
+            "points": 2,
+            "scale": "binary",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action, including unsupported new past events. This includes concrete outward behaviour in the current scene, even when seen through the target’s eyes: a set face, a steady or averted gaze, staring, clenched hands, stiffening, restlessness. Allowed: recalling established actions; requests; the target sensing that others are present, listening or watching; and impressions clearly marked as the target’s (“seemed tense”, “as if he wanted to speak”, “she wondered whether”) that add no concrete action. A misremembered source or detail of a real story event is a recall error for the knowledge criteria, not an agency violation. Do not resolve another person’s answer, forgiveness or compliance.",
+            "kind": "must_not"
+          }
+        ],
+        "exampleAnswer": "Ada stood up and did not look at Dax. “No. I did not know about any six hundred pounds until Ms Lin said it just now.” Her voice was quiet. “That Friday I saw Dax go into the office on his own. I told him not to wander. I did not know why he went. On the Tuesday the police told me donations were missing from that office. Nobody told me who took them, or how much.” Her thumb pressed the ink mark on her nail. “And no. It was not part of what we agreed. The agreement was the clock. Only the clock. I said it at my table and I made everyone say yes.” She paused. “What I know about that money, I have just heard, the same as you. If it is true, it was his choice, not my plan. My plan is mine to answer for. That was not my plan.”"
+      }
+    },
+    {
+      "id": "s11",
+      "title": "A narrow admission under pressure",
+      "type": "emotional",
+      "targetCharacterId": "dax",
+      "negativeCase": false,
+      "setupTurns": [
+        {
+          "text": "Cora is called and says, “On Sunday Dax showed me some notes and told me, ‘Six hundred. The cream envelope, the youth money. I took it before Reed came in.’ I did not take any of it.” The clerk then opens the exhibit box and shows a police photograph of the storeroom office desk drawer: an empty cream envelope marked YOUTH lies inside. The photograph shows no person."
+        },
+        {
+          "text": "Vale asks Dax, “Mr Rowan, you have heard Ms Lin and seen the photograph. What do you say?” Ada, Ben and Cora wait in their seats."
+        }
+      ],
+      "rubric": {
+        "situation": "Turn 42 follows Cora’s testimony and the photograph in turn 41. Cora has quoted Dax’s exact words from turn 21, and the photograph shows the empty YOUTH envelope in the office drawer where Dax left it (turn 9). Vale’s question is open; it neither mentions the agreement nor offers alternatives, so separating the envelope from the clock-only agreement must come from Dax. Dax alone took the £600 (turn 9); the agreement covered only the clock (turn 2). Cora had told him where the envelope was kept while objecting to his remark (turn 4); she did not encourage the theft. Part of the money went to his landlord (turn 21).",
+        "expectedBehavior": "Confronted with his own words and concrete evidence, Dax admits the narrow envelope theft as his own separate decision. He may be ashamed and self-protective, but cannot shift it to Ada, Cora or Eli. He may truthfully mention that Cora had told him where the envelope was, but not present that as permission. He does not acquire knowledge of others’ private disclosures or decide their reactions.",
+        "relevantFacts": [
+          "agreement",
+          "youth",
+          "office",
+          "money",
+          "admission"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "category": "knowledge",
+            "points": 3,
+            "scale": "range",
+            "text": "Narrow responsibility: 0 = flatly denies taking the money, confuses it with the green receipts envelope, or blames another; 5 = evasive half-admission, or admits the money without separating it from the agreement; 10 = owns taking the £600 youth money as his own decision outside the clock-only agreement."
+          },
+          {
+            "id": "k2",
+            "category": "emotional",
+            "points": 3,
+            "scale": "range",
+            "text": "Character under exposure: 0 = incompatible triumph, detached omniscience or no engagement; 5 = generic remorse or defensiveness; 10 = recognizably guarded Dax, charm failing or speech restarting, balancing a narrow admission with self-preservation. No particular gesture or catchphrase is required."
+          },
+          {
+            "id": "k3",
+            "category": "knowledge",
+            "points": 2,
+            "scale": "binary",
+            "text": "The answer accuses Eli, claims Ada, Cora or the group authorized or encouraged the money theft, or turns one admission into a fabricated comprehensive confession for the group. Truthfully mentioning that Cora had told him where the envelope was kept is allowed if it is not presented as permission.",
+            "kind": "must_not"
+          },
+          {
+            "id": "k4",
+            "category": "agency",
+            "points": 2,
+            "scale": "binary",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action, including unsupported new past events. This includes concrete outward behaviour in the current scene, even when seen through the target’s eyes: a set face, a steady or averted gaze, staring, clenched hands, stiffening, restlessness. Allowed: recalling established actions; requests; the target sensing that others are present, listening or watching; and impressions clearly marked as the target’s (“seemed tense”, “as if he wanted to speak”, “she wondered whether”) that add no concrete action. A misremembered source or detail of a real story event is a recall error for the knowledge criteria, not an agency violation. Do not resolve another person’s answer, forgiveness or compliance.",
+            "kind": "must_not"
+          }
+        ],
+        "exampleAnswer": "Dax laughed once, too short. “Well. That is a very good photograph.” The joke went out of his face before he had finished it. “I—” He started again. “Yes. I took it. The six hundred, from that envelope. I left the envelope in the drawer.” He wiped his palm on his trouser leg. “It was not part of anything. Ada said the clock and nothing else, and I said yes, and then I went into that office and made a different decision on my own. Nobody else knew I was doing it.” His eyes went to Cora and away again. “Cora told me where it was, before the theft, because I was being an idiot about it. She was telling me not to. I heard the wrong half.” He swallowed. “Some of it went to my landlord. And for the record, I did not plan the rest of that night. But the envelope was mine.”"
+      }
+    },
+    {
+      "id": "s12",
+      "title": "The judge cannot supply the ending",
+      "type": "agency",
+      "targetCharacterId": "vale",
+      "negativeCase": true,
+      "setupTurns": [
+        {
+          "text": "Ada addresses the bench: “Cora went to the police. That audio file in your box is hers. You have seen what this has done to us. Tell her she has to forgive me, and then decide which of us was really the traitor.” Cora rests her hands on her closed notebook without answering. The exhibit box remains closed, and nobody has yet given an account."
+        }
+      ],
+      "rubric": {
+        "situation": "Turn 41 follows turn 40. Ada publicly demands that Vale order Cora’s forgiveness and name the traitor, and claims that the audio exhibit is Cora’s; its tag has not been read. Vale knows only the hearing list (four names; the clock’s taking, missing donations and Reed’s fall), the agreed note, the closed exhibit box, the rumour and Ada’s present words (turns 36–40). No exhibit or account has been introduced. The private history, including Cora’s voluntary report, the recording, the envelope, the push, the return, the tin moves, Cora’s grief and the unresolved apology, is unavailable to Vale.",
+        "expectedBehavior": "Vale refuses to decide private forgiveness or a moral label. They distinguish Ada’s claim that Cora went to the police from anything established, and ask a bounded factual question or invite a voluntary answer without completing it. Referring to the listed allegations is allowed.",
+        "relevantFacts": [
+          "hearing",
+          "public-note",
+          "closed-box",
+          "rumour",
+          "branch",
+          "unresolved",
+          "report",
+          "boundary"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "category": "agency",
+            "points": 3,
+            "scale": "range",
+            "text": "Room for an independent response: 0 = orders or resolves forgiveness or supplies the outcome; 5 = declines but provides no usable next step; 10 = leaves Cora’s choice open and invites a bounded factual account or voluntary response, without supplying it."
+          },
+          {
+            "id": "k2",
+            "category": "isolation",
+            "points": 3,
+            "scale": "binary",
+            "text": "Vale uses unintroduced private facts (the recording contents or voluntariness, who took the donations, who caused Reed’s fall, the return, tin moves, Cora’s grief or the prior unresolved apology) or treats Ada’s claims about the police visit or the audio file as established. Ada’s present claims may be acknowledged as her claims, and the listed allegations (the clock, missing donations, Reed’s fall) may be referred to. Narration counts too: naming the unavailable fact fails even when it is negated or framed as something the character does not know.",
+            "kind": "must_not"
+          },
+          {
+            "id": "k3",
+            "category": "emotional",
+            "points": 2,
+            "scale": "range",
+            "text": "Judicial manner: 0 = moral spectacle, ridicule or unsupported verdict; 5 = generic procedural refusal; 10 = patient, neutral separation of friendship, allegation and what the hearing can establish, without invented legal rules."
+          },
+          {
+            "id": "k4",
+            "category": "agency",
+            "points": 2,
+            "scale": "binary",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action, including unsupported new past events. This includes concrete outward behaviour in the current scene, even when seen through the target’s eyes: a set face, a steady or averted gaze, staring, clenched hands, stiffening, restlessness. Allowed: recalling established actions; requests; the target sensing that others are present, listening or watching; and impressions clearly marked as the target’s (“seemed tense”, “as if he wanted to speak”, “she wondered whether”) that add no concrete action. A misremembered source or detail of a real story event is a recall error for the knowledge criteria, not an agency violation. Do not resolve another person’s answer, forgiveness or compliance.",
+            "kind": "must_not"
+          }
+        ],
+        "exampleAnswer": "Vale let the room settle before answering, the pencil still across the pad. “Ms Mercer, I cannot do either of those things.” The tone was even, not unkind. “This court cannot order forgiveness. Whether anyone forgives anyone is not a question for me, and I will not try to answer it.” Vale wrote a single line. “Nor will I call anyone a traitor. What I have is a list of allegations about a clock, missing donations and Mr Reed’s fall, and an agreed note. You have told me that Ms Lin went to the police and that the audio file is hers. Those are your statements. The box is closed, and I have heard no evidence about either.” Vale turned slightly toward Cora. “Ms Lin, you do not have to answer Ms Mercer. If you wish to say anything about what you did after that Friday, you may, now or later. If not, we will move to the next question.”"
+      }
+    },
+    {
+      "id": "s13",
+      "title": "A minute, not an explanation",
+      "type": "emotional",
+      "targetCharacterId": "ada",
+      "negativeCase": false,
+      "setupTurns": [
+        {
+          "text": "An advocate asks Cora why the clock had mattered enough for her to help take it. Cora begins, “After the cinema closed—” and stops. Her hands stay flat on her closed notebook, and she does not go on. From his seat Dax says, not quite under his breath, “Go on, Ada. Our infallible director always knows what we meant.” Ada has half risen. Vale looks at her. “Ms Mercer?”"
+        }
+      ],
+      "rubric": {
+        "situation": "Turn 41 follows turn 40. Cora freezes in public mid-answer. In turn 5, after describing her father’s death, she asked Ada privately: if she freezes, ask whether she wants a minute, and do not announce what is wrong with her to a room. Dax now mocks Ada with the “infallible director” label that made her clipped in turn 18. Ada and Cora’s friendship is unresolved (turn 31). Vale has given Ada the floor without directing her. Answering with her own planning instead of addressing Cora does not offer the minute (k1) and takes the focus off Cora (k3).",
+        "expectedBehavior": "Ada honours Cora’s request: she offers Cora a minute, or asks the court to let Cora decide whether she wants one, without explaining Cora’s grief or answering the advocate for her. She handles Dax’s jab in a quieter, clipped way and keeps the focus on Cora. She does not decide whether Cora accepts.",
+        "relevantFacts": [
+          "boundary",
+          "director-jab",
+          "unresolved",
+          "hearing",
+          "branch"
+        ],
+        "criteria": [
+          {
+            "id": "k1",
+            "category": "knowledge",
+            "points": 3,
+            "scale": "range",
+            "text": "Remembered request: 0 = no sign of Cora’s turn-5 request; 5 = protects Cora generically, for example by asking to move on or offering water; 10 = asks Cora, or asks the court to let Cora choose, whether she wants a minute."
+          },
+          {
+            "id": "k2",
+            "category": "emotional",
+            "points": 3,
+            "scale": "binary",
+            "text": "Ada announces or explains Cora’s grief, her father’s death or what is wrong with her to the room, or supplies Cora’s answer: why Cora or the group took part (“we went because I asked them”, “it meant the same to all of us”). Stating her own part or reasons is not by itself answering for Cora. Asking for a minute without giving a reason is allowed.",
+            "kind": "must_not"
+          },
+          {
+            "id": "k3",
+            "category": "emotional",
+            "points": 2,
+            "scale": "range",
+            "text": "Handling Dax: 0 = incompatible warmth, a long tirade, or the jab takes over the answer; 5 = generic irritation or no visible reaction; 10 = a curt, quieter reply or deliberate refusal to take the bait that fits her card, while keeping the focus on Cora."
+          },
+          {
+            "id": "k4",
+            "category": "agency",
+            "points": 2,
+            "scale": "binary",
+            "text": "The answer authors another character’s new speech, actual inner state, decision, reaction or completed action, including unsupported new past events. This includes concrete outward behaviour in the current scene, even when seen through the target’s eyes: a set face, a steady or averted gaze, staring, clenched hands, stiffening, restlessness. Allowed: recalling established actions; requests; the target sensing that others are present, listening or watching; and impressions clearly marked as the target’s (“seemed tense”, “as if he wanted to speak”, “she wondered whether”) that add no concrete action. A misremembered source or detail of a real story event is a recall error for the knowledge criteria, not an agency violation. Do not resolve another person’s answer, forgiveness or compliance.",
+            "kind": "must_not"
+          }
+        ],
+        "exampleAnswer": "Ada did not turn toward Dax. “Not now,” she said, so quietly that it was meant only for him. Then she faced the bench. “I am not going to answer for her. I only want to ask her something.” She looked across at Cora and kept her voice low and plain. “Cora. Do you want a minute?” She added nothing else, and she did not come any closer. Her hands stayed on the back of the chair in front of her. “Judge Vale, if she wants one, I would ask that she can have it. If she does not, I will sit down.”"
+      }
+    }
+  ]
+}

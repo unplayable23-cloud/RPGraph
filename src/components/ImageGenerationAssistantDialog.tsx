@@ -1,4 +1,5 @@
 import { AssistantComposer } from './AssistantComposer';
+import { useModelAssignmentContext } from '../llm/ModelAssignmentContext';
 import { isTextGenerationConnection } from '../llm/textProvider';
 import { characterLoraStatus } from '../images/loraCompatibility';
 import { addImageGenerationReference, maxImageGenerationReferences, type ImageGenerationReference } from '../images/references';
@@ -106,9 +107,15 @@ export function ImageGenerationAssistantDialog({
   const llmConnections = connections.filter((connection) => isTextGenerationConnection(connection, providerHealthById[connection.id]));
   const imageConnections = connections.filter((connection) => isImageGenerationConnection(connection, providerHealthById[connection.id]));
 
-  const [assistantProvider, setAssistantProvider] = useState(() => llmConnections[0]?.id ?? '');
-  const [imageProvider, setImageProvider] = useState(() => imageConnections[0]?.id ?? '');
-  const initialImageConnection = imageConnections[0];
+  const modelAssignment = useModelAssignmentContext();
+  const preferredConnection = <T extends ConnectionPreset>(list: T[], id?: string) =>
+    list.find((connection) => connection.id === id) ?? list[0];
+  const assistantProvider = preferredConnection(llmConnections, modelAssignment.assistantConnectionId)?.id ?? '';
+  const imageProvider = preferredConnection(imageConnections, modelAssignment.imageConnectionId)?.id ?? '';
+  // Choices made here are stored as the global assignments shown in Providers.
+  const setAssistantProvider = modelAssignment.assignAssistantConnection;
+  const setImageProvider = modelAssignment.assignImageConnection;
+  const initialImageConnection = preferredConnection(imageConnections, modelAssignment.imageConnectionId);
   const imageSupportsLora = !!connections.find((connection) => connection.id === imageProvider && isComfyImageConnection(connection));
   const referencesSupported = supportsImageGenerationReferences(connections.find((connection) => connection.id === imageProvider), providerHealthById[imageProvider]);
   const [referenceImages, setReferenceImages] = useState<ImageGenerationReference[]>([]);

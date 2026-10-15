@@ -181,7 +181,7 @@ export function useRpgraphFiles({
   const fileProtection = inheritedProtection ? 'encrypted' : fileProtectionDraft;
   const sessionPassword = sessionPasswordAction?.startsWith('save-') && accountPassword
     ? accountPassword : inheritedProtection ? workspacePassword : sessionPasswordDraft;
-  const [workflowSaveScope, setWorkflowSaveScope] = useState<WorkflowSaveScope>('workflow-storybook');
+  const [workflowSaveScope, setWorkflowSaveScope] = useState<WorkflowSaveScope>('workflow');
   const [sessionOverwritePending, setSessionOverwritePending] = useState(false);
   const [chooseSaveLocation, setChooseSaveLocation] = useState(false);
   const [characterSaveLocation, setCharacterSaveLocation] = useState<CharacterSaveLocation>('npc-characters');
@@ -507,7 +507,7 @@ export function useRpgraphFiles({
     setWorkflowOverwritePending(false);
     setSessionPassword('');
     setFileProtection(accountPassword ? 'encrypted' : 'plain');
-    setWorkflowSaveScope('workflow-storybook');
+    setWorkflowSaveScope('workflow');
     setChooseSaveLocation(false);
     setFileStorageStatus('');
     returnToFilesAfterSaveRef.current = returnToFilesAfterSave;

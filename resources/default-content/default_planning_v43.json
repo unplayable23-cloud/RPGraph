@@ -1,6 +1,7 @@
 {
   "format": "rpgraph-workflow",
   "formatVersion": "1.2",
+  "description": "Step-by-step planning for local LLMs. Slower, but keeps Gemma 4 on track.",
   "savedAt": "2026-10-02T18:27:48.210Z",
   "viewport": {
     "x": 619.939833310212,

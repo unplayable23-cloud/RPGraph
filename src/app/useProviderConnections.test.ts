@@ -60,8 +60,8 @@ function harness(providerKind: LlmProviderKind, model = 'text-model') {
       // eslint-disable-next-line react-hooks/rules-of-hooks
       return useProviderConnections({
         connections, setConnections, defaultConnectionId: 'provider', setDefaultConnectionId: vi.fn(),
-        settingsLoadComplete: false, isRunning: false, nodesRef: { current: [] },
-        setNodes: vi.fn(), notifySystem: vi.fn(),
+        settingsLoadComplete: false, isRunning: false,
+        notifySystem: vi.fn(), onAssignModelTier: vi.fn(),
       });
     },
   };
