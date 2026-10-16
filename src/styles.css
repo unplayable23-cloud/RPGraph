@@ -30017,16 +30017,16 @@ body:has(.dialog-backdrop.text-effect-preview) .dialog-backdrop {
   z-index: 13;
   inset: 0;
   pointer-events: none;
-  /* Keep the full-window noise and gradients on a stable composited layer
-     instead of repainting them with neighboring hover controls. */
+  /* Keep the full-window gradients on a stable composited layer instead of
+     repainting them with neighboring hover controls. */
   transform: translateZ(0);
-  /* Dark gradients band on 8-bit displays. Three measures counter that: the
-     noise layer on top varies red, green and blue independently, the glow
-     layers use slightly different blue hues so the channels step at different
-     places, and the glow around the chat column is painted here, below the
-     noise, instead of as an undithered box-shadow on the column. */
+  /* Dark gradients band on 8-bit displays. No SVG noise tile dithers them:
+     its feTurbulence filter is rasterized in software and made rail hover
+     flicker. Instead, soft lighter and darker blobs around the centered glow
+     bend its contours into irregular waves, the glow layers use slightly
+     different blue hues so the channels step at different places, and the
+     glow around the chat column is painted here instead of as a box-shadow. */
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 0.05'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
     linear-gradient(
       90deg,
       transparent calc(50% - var(--big-screen-panel-width) / 2 - 130px),
@@ -30040,6 +30040,17 @@ body:has(.dialog-backdrop.text-effect-preview) .dialog-backdrop {
     ),
     radial-gradient(ellipse 46% 78% at 24% 28%, rgba(34, 112, 138, 0.05), transparent 72%),
     radial-gradient(ellipse 46% 78% at 77% 72%, rgba(74, 70, 172, 0.05), transparent 72%),
+    /* Wavy glow edge: alternating lighter and darker blobs. */
+    radial-gradient(ellipse 15% 24% at 21% 38%, rgba(56, 92, 160, 0.05), transparent 100%),
+    radial-gradient(ellipse 13% 22% at 27% 66%, rgba(2, 3, 6, 0.09), transparent 100%),
+    radial-gradient(ellipse 16% 20% at 36% 88%, rgba(48, 96, 150, 0.045), transparent 100%),
+    radial-gradient(ellipse 14% 20% at 38% 14%, rgba(2, 3, 6, 0.08), transparent 100%),
+    radial-gradient(ellipse 15% 22% at 57% 9%, rgba(62, 84, 168, 0.045), transparent 100%),
+    radial-gradient(ellipse 14% 22% at 64% 86%, rgba(2, 3, 6, 0.08), transparent 100%),
+    radial-gradient(ellipse 15% 24% at 74% 30%, rgba(2, 3, 6, 0.09), transparent 100%),
+    radial-gradient(ellipse 16% 26% at 80% 58%, rgba(52, 94, 156, 0.05), transparent 100%),
+    radial-gradient(ellipse 12% 20% at 15% 18%, rgba(2, 3, 6, 0.07), transparent 100%),
+    radial-gradient(ellipse 12% 20% at 87% 84%, rgba(2, 3, 6, 0.07), transparent 100%),
     radial-gradient(
       ellipse 62% 110% at 50% 45%,
       rgba(52, 82, 140, 0.26),
@@ -30065,11 +30076,15 @@ body:has(.dialog-backdrop.text-effect-preview) .dialog-backdrop {
 .studio.big-screen-active .chat-drawer {
   right: auto;
   left: 50%;
-  transform: translateX(-50%);
+  /* Keep the centered Big Screen column on its own composited layer so
+     neighboring controls do not trigger overlap re-compositing. */
+  transform: translate3d(-50%, 0, 0);
   transition: none;
+  /* Short, tight shadows only: long blurred shadows band visibly on the dark
+     backdrop. */
   box-shadow:
     0 0 0 1px rgba(130, 160, 220, 0.09),
-    0 0 40px rgba(0, 0, 0, 0.45);
+    0 0 12px rgba(0, 0, 0, 0.35);
 }
 
 /* Quieter scrollbars on the dark Big Screen column. */
@@ -30512,18 +30527,6 @@ body:has(.dialog-backdrop.text-effect-preview) .dialog-backdrop {
   transform: translate3d(0, -50%, 0);
 }
 
-/* Temporary flicker diagnostic: keep side controls static during hover,
-   including descendant and pseudo-element animations such as the run ring. */
-.studio.big-screen-active :is(.big-screen-sidebar, .big-screen-rail, .edge-character-picker),
-.studio.big-screen-active :is(.big-screen-sidebar, .big-screen-rail, .edge-character-picker) *,
-.studio.big-screen-active :is(.big-screen-sidebar, .big-screen-rail, .edge-character-picker)::before,
-.studio.big-screen-active :is(.big-screen-sidebar, .big-screen-rail, .edge-character-picker)::after,
-.studio.big-screen-active :is(.big-screen-sidebar, .big-screen-rail, .edge-character-picker) *::before,
-.studio.big-screen-active :is(.big-screen-sidebar, .big-screen-rail, .edge-character-picker) *::after {
-  animation: none !important;
-  transition: none !important;
-}
-
 .big-screen-rail-group {
   display: flex;
   flex-direction: column;
@@ -30537,7 +30540,8 @@ body:has(.dialog-backdrop.text-effect-preview) .dialog-backdrop {
   background: rgba(13, 19, 31, 0.86);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.04),
-    0 10px 30px rgba(0, 0, 0, 0.35);
+    0 3px 10px rgba(0, 0, 0, 0.3);
+  isolation: isolate;
 }
 
 .big-screen-rail-button {
@@ -30552,6 +30556,9 @@ body:has(.dialog-backdrop.text-effect-preview) .dialog-backdrop {
   color: #8d9bb5;
   background: transparent;
   cursor: pointer;
+  /* Keep buttons on a stable composited layer so hover transitions do not
+     trigger dynamic layer promotion or post-transition demotion teardowns. */
+  transform: translateZ(0);
   transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
@@ -30728,6 +30735,15 @@ body:has(.dialog-backdrop.text-effect-preview) .dialog-backdrop {
     inset 0 0 0 2px rgba(0, 0, 0, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
     0 0 0 1px rgba(0, 0, 0, 0.6),
+    0 3px 8px rgba(0, 0, 0, 0.4),
+    0 10px 22px rgba(0, 0, 0, 0.28);
+}
+
+.phone-tablet-frame {
+  box-shadow:
+    inset 0 0 0 2px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 0 0 1px rgba(0, 0, 0, 0.6),
     0 30px 80px rgba(0, 0, 0, 0.6),
     0 0 140px rgba(60, 100, 180, 0.14);
 }
@@ -30774,14 +30790,6 @@ body:has(.dialog-backdrop.text-effect-preview) .dialog-backdrop {
 .phone-tablet-screen {
   border-radius: 24px;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7);
-}
-
-/* A stacking context (including isolation: isolate) alone is not a backdrop
-   root. Limit phone glass filters to the opaque screen so rail hover changes
-   cannot invalidate their backdrop through the full-window noise layer.
-   Keep this root stable for the lifetime of the tablet, not only on hover. */
-.studio.big-screen-active .chat-drawer.big-screen-tablet .chat-panel {
-  will-change: opacity;
 }
 
 .phone-tablet-stage {
