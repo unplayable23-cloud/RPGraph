@@ -1,7 +1,7 @@
 import type { LoreDiagnostic } from '../../lorebook/engine';
 import type { Lorebook } from '../../lorebook/lorebookTypes';
 
-export const defaultLorebookSectionLabel = '[World Lore]';
+const defaultLorebookSectionLabel = '[World Lore]';
 
 export type LorebookInjectionSettings = {
   /** Section label for the injected lore block. */

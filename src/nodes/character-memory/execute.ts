@@ -14,9 +14,9 @@ import { formatAllCharactersDeviceStateForPrompt } from '../../devices/deviceInv
 import { characterMemoryMemo } from '../runScratch';
 
 export const defaultCharacterMemoryInterval = 20;
-export const characterMemorySectionLabel = '[Character Memory]';
+const characterMemorySectionLabel = '[Character Memory]';
 
-export function characterMemoryInterval(value: unknown): number {
+function characterMemoryInterval(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
     ? Math.min(200, Math.floor(value))
     : defaultCharacterMemoryInterval;

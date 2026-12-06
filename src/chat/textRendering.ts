@@ -591,11 +591,6 @@ function findBalancedTagEnd(
 const RICH_TOKEN_START_RE =
   /<visuals\b[^>]*>|<!--\s*GFX_START\s*-->|<details\b[^>]*>|<div\b[^>]*>|<span\b[^>]*\bstyle\s*=[^>]*>|<font\b[^>]*>/gi;
 
-export function containsRichChatHtml(text: string): boolean {
-  RICH_TOKEN_START_RE.lastIndex = 0;
-  return RICH_TOKEN_START_RE.test(text);
-}
-
 export function splitRichChatSegments(
   text: string,
   options?: { allowRichHtml?: boolean },

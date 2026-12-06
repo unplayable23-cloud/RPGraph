@@ -74,8 +74,6 @@ export function npcLibraryRoots(options: {
   projectRootPath: string;
   userDataPath: string;
 }): NpcLibraryRoots;
-export function isValidCustomNpcSetId(setId: unknown): boolean;
-export function npcSetDirectory(userRoot: string, setId?: string): string;
 export function scanNpcLibrary(
   roots: NpcLibraryRoots,
   unlock?: (envelope: unknown) => Promise<unknown>,

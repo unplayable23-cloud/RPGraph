@@ -1,6 +1,3 @@
-export const characterMemoryFormat = 'rpgraph-character-memory';
-export const characterMemoryVersion = '1.0.0';
-
 export type CharacterMemoryRecord = {
   /** Stable id (uuid-ish). */
   id: string;
@@ -129,7 +126,7 @@ export function retrieveCharacterMemories(
 }
 
 /** Default extraction prompt (CharMemory-inspired concept; original wording). */
-export const defaultCharacterMemoryPromptText = [
+const defaultCharacterMemoryPromptText = [
   'You extract character memories from a roleplay scene.',
   'Character: <character_name>',
   '',

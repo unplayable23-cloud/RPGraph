@@ -4,7 +4,7 @@ import type { LoreEntry, Lorebook } from './lorebookTypes';
 const MATCHER = '\x01';
 const JOINER = `\n${MATCHER}`;
 
-export type LoreDiagnosticStatus =
+type LoreDiagnosticStatus =
   | 'activated'
   | 'no-key-match'
   | 'secondary-failed'

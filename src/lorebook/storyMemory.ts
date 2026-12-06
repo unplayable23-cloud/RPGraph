@@ -1,9 +1,6 @@
 import type { MessageRecord } from '../types';
 
-export const storyMemoryFormat = 'rpgraph-story-memory';
-export const storyMemoryVersion = '1.0.0';
-
-export type StoryMemoryUpdateMode = 'auto' | 'manual';
+type StoryMemoryUpdateMode = 'auto' | 'manual';
 
 export type StoryMemoryState = {
   /** The current durable story summary. */

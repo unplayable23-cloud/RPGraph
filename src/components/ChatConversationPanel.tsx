@@ -246,7 +246,7 @@ type DialogueTextProps = {
   promptRegexCharName?: string;
 };
 
-export const ChatSceneHeaderCard = memo(function ChatSceneHeaderCard({
+const ChatSceneHeaderCard = memo(function ChatSceneHeaderCard({
   header,
 }: {
   header: SceneHeaderData;

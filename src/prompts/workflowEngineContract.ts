@@ -14,7 +14,7 @@
  * meant a story whose workflow documented only a Fotogram or MatchMe DM got no
  * protocol at all, so those apps silently never received messages.
  */
-export const MESSENGER_PAYLOAD_KEYS = [
+const MESSENGER_PAYLOAD_KEYS = [
   'whatsUpApp',
   'fotogramApp',
   'onlyFriendsApp',

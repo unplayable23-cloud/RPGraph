@@ -9,7 +9,7 @@ export type PromptBlockMarker =
   | 'lorebook-after'
   | 'post-history-instructions';
 
-export interface PromptBlockImportedMeta {
+interface PromptBlockImportedMeta {
   identifier: string;
   injectionPosition?: number;
   injectionDepth?: number;
@@ -497,7 +497,7 @@ function depthOrNull(value: unknown): number | null {
   return Math.trunc(value);
 }
 
-export function sanitizePromptRegexScript(value: unknown): PromptRegexScript | undefined {
+function sanitizePromptRegexScript(value: unknown): PromptRegexScript | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return undefined;
   }

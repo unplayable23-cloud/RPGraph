@@ -257,7 +257,7 @@ export function extractProposedEventsHeuristic(
 /**
  * Structured LLM prompt for extracting concrete roleplay physical events.
  */
-export function buildTurnExtractionPrompt(
+function buildTurnExtractionPrompt(
   characterName: string,
   outputText: string,
   inputText?: string,

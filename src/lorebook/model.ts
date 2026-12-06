@@ -1,9 +1,9 @@
 import type { Lorebook, LoreEntry } from './lorebookTypes';
 
 export const currentLorebookVersion = '1.0.0';
-export const lorebookFormatName = 'rpgraph-lorebook';
+const lorebookFormatName = 'rpgraph-lorebook';
 
-export const defaultLorebookScanSettings = {
+const defaultLorebookScanSettings = {
   scanDepth: 2,
   caseSensitive: false,
   matchWholeWords: false,
@@ -164,13 +164,6 @@ export function normalizeLorebook(value: unknown): Lorebook {
   };
 }
 
-export function isLorebook(value: unknown): value is Lorebook {
-  const record = isRecord(value) ? value : {};
-  return record.format === lorebookFormatName
-    && typeof record.version === 'string'
-    && Array.isArray(record.entries);
-}
-
 export function emptyLorebook(name = ''): Lorebook {
   return {
     format: lorebookFormatName,
@@ -184,10 +177,4 @@ export function emptyLorebook(name = ''): Lorebook {
     sourceMeta: null,
     sourceExtensions: null,
   };
-}
-
-export function lorebookEntryCount(book: Lorebook): { total: number; enabled: number; constant: number } {
-  const enabled = book.entries.filter((entry) => !entry.disabled).length;
-  const constant = book.entries.filter((entry) => entry.constant && !entry.disabled).length;
-  return { total: book.entries.length, enabled, constant };
 }

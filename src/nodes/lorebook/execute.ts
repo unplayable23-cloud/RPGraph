@@ -11,12 +11,8 @@ import { lorebookActivationSummary, lorebookFileNames, lorebookGlobalFileNames, 
 /** Per-run lorebook-file cache so multiple pulls load each file once. */
 const fileCache = new Map<string, Lorebook>();
 
-export function resetLorebookFileCache() {
-  fileCache.clear();
-}
-
 /** Loads a lorebook JSON payload (native or ST World Info) with caching. */
-export function loadLorebookFromText(text: string, fileName: string): Lorebook {
+function loadLorebookFromText(text: string, fileName: string): Lorebook {
   const cached = fileCache.get(`${fileName}:${text.length}`);
   if (cached) {
     return cached;

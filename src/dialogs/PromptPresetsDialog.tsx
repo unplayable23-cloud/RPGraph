@@ -37,7 +37,7 @@ import {
 } from '../prompts/sillyTavern';
 import { copyTextToClipboard, readTextFromClipboard } from '../utils/clipboard';
 
-export interface WorkflowNormalRpSlot {
+interface WorkflowNormalRpSlot {
   title: string;
   before: string;
   after: string;

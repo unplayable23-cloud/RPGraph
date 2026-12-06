@@ -21,7 +21,7 @@ import { isUnknownNumberIdentity } from './unknownNumbers';
  * an invented one costs trust in the whole feature.
  */
 
-export type NpcCandidateConfidence = 'high' | 'medium';
+type NpcCandidateConfidence = 'high' | 'medium';
 
 export interface NpcCandidate {
   name: string;

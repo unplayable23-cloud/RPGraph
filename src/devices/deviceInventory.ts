@@ -22,11 +22,11 @@ export type DisplayCondition =
   | 'flickering'
   | 'black';
 
-export type DeviceOwnership = 'none' | 'owned' | 'borrowed';
-export type DevicePossession = 'carried' | 'stored' | 'placed' | 'lost' | 'none';
-export type DevicePower = 'on' | 'off' | 'dead';
+type DeviceOwnership = 'none' | 'owned' | 'borrowed';
+type DevicePossession = 'carried' | 'stored' | 'placed' | 'lost' | 'none';
+type DevicePower = 'on' | 'off' | 'dead';
 
-export interface DeviceState {
+interface DeviceState {
   ownership: DeviceOwnership;
   possession: DevicePossession;
   /** Container id when possession === 'stored'. */
@@ -48,13 +48,13 @@ export type ItemKind =
   | 'consumable'
   | 'other';
 
-export type ItemLocation =
+type ItemLocation =
   | { type: 'carried' }
   | { type: 'container'; containerId: string }
   | { type: 'place'; placeId: string }
   | { type: 'lost' };
 
-export interface InventoryItem {
+interface InventoryItem {
   id: string;
   name: string;
   kind: ItemKind;
@@ -64,25 +64,25 @@ export interface InventoryItem {
   quantity?: number;
 }
 
-export interface DeviceContainer {
+interface DeviceContainer {
   id: string;
   name: string;
   /** False = the bag itself is stored elsewhere / left behind. */
   carried: boolean;
 }
 
-export interface DevicePlace {
+interface DevicePlace {
   id: string;
   name: string;
 }
 
-export interface CharacterWhereabouts {
+interface CharacterWhereabouts {
   /** Place id, or null when the character's location is on-person / unknown. */
   placeId: string | null;
   label: string;
 }
 
-export interface NightshiftAccess {
+interface NightshiftAccess {
   unlocked: boolean;
   handle: string | null;
   inviteId: string | null;
@@ -90,7 +90,7 @@ export interface NightshiftAccess {
   grantReason: string | null;
 }
 
-export interface DeviceEvent {
+interface DeviceEvent {
   at: string;
   kind: string;
   detail: string;
@@ -98,7 +98,7 @@ export interface DeviceEvent {
   source?: 'manual' | 'llm' | 'heuristic';
 }
 
-export interface CharacterDevicesSnapshot {
+interface CharacterDevicesSnapshot {
   devices: Record<DeviceKind, DeviceState>;
   wallet: PhysicalWallet;
   items: InventoryItem[];
@@ -112,7 +112,7 @@ export interface CharacterDevicesSnapshot {
 // Physical Wallet: cash, cards, receipts, and possession
 // ---------------------------------------------------------------------------
 
-export interface PhysicalCash {
+interface PhysicalCash {
   currency: string; // e.g. 'USD', 'IDR', 'EUR', 'GBP'
   amount: number; // must always be >= 0
   denominations?: Record<string, number>;
@@ -127,7 +127,7 @@ export type WalletCardKind =
   | 'transit'
   | 'other';
 
-export interface WalletCard {
+interface WalletCard {
   id: string;
   name: string;
   kind: WalletCardKind;
@@ -137,7 +137,7 @@ export interface WalletCard {
   notes?: string;
 }
 
-export interface WalletReceipt {
+interface WalletReceipt {
   id: string;
   title: string;
   amount?: number;
@@ -178,11 +178,11 @@ export interface CharacterDevices {
 
 export type DevicesByCharacter = Record<string, CharacterDevices>;
 
-export function newDeviceId(prefix: string): string {
+function newDeviceId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.floor(Math.random() * 0xffffff).toString(36)}`;
 }
 
-export function defaultDeviceState(kind: DeviceKind): DeviceState {
+function defaultDeviceState(kind: DeviceKind): DeviceState {
   // The phone preserves its long-standing behavior: owned and carried.
   // The laptop defaults to no established possession (never automatic).
   return kind === 'phone'
@@ -190,7 +190,7 @@ export function defaultDeviceState(kind: DeviceKind): DeviceState {
     : { ownership: 'none', possession: 'none', containerId: null, placeId: null, power: 'off', locked: false, display: 'normal', label: 'Laptop' };
 }
 
-export function defaultPhysicalWallet(): PhysicalWallet {
+function defaultPhysicalWallet(): PhysicalWallet {
   return {
     id: 'wallet-primary',
     label: 'Leather Bifold Wallet',
@@ -1164,13 +1164,7 @@ function applyDeviceTransitionCore(state: CharacterDevices, action: Exclude<Devi
 }
 
 /** Read one laptop app's persisted slice, falling back when absent or malformed. */
-export function getLaptopAppSlice<T>(state: CharacterDevices, app: string, fallback: T): T {
-  const slice = state.laptopApps[app];
-  if (slice === undefined || slice === null || typeof slice !== 'object') return fallback;
-  return slice as T;
-}
-
-export const deviceStateSectionLabel = '[Physical Inventory & Device State]';
+const deviceStateSectionLabel = '[Physical Inventory & Device State]';
 
 /**
  * Formats established physical device, wallet, inventory, and whereabouts state

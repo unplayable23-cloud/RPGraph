@@ -562,6 +562,5 @@ function createWebServer({ registeredIpcHandlers, userDataDir, distDir }) {
 
 module.exports = {
   createWebServer,
-  getLocalIpAddresses,
   isTailscaleIp,
 };

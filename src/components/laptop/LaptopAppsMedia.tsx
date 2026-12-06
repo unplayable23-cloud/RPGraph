@@ -3,7 +3,7 @@ import { useLaptopAppData, type LaptopContext } from './laptopFramework';
 
 // ---------- Files ----------
 
-export type FileNode = { id: string; parentId: string | null; name: string; kind: 'folder' | 'file'; sizeKb: number };
+type FileNode = { id: string; parentId: string | null; name: string; kind: 'folder' | 'file'; sizeKb: number };
 type FilesData = { nodes: FileNode[] };
 
 function seedFiles(): FilesData {
@@ -108,7 +108,7 @@ export function FilesApp({ ctx }: { ctx: LaptopContext }) {
 
 // ---------- Photos & Downloads ----------
 
-export type PhotoItem = { id: string; title: string; hue: number; kind: 'photo' | 'download' };
+type PhotoItem = { id: string; title: string; hue: number; kind: 'photo' | 'download' };
 type PhotosData = { items: PhotoItem[] };
 
 function seedPhotos(): PhotosData {
@@ -180,7 +180,7 @@ export function PhotosApp({ ctx }: { ctx: LaptopContext }) {
 
 // ---------- Notes ----------
 
-export type LaptopNote = { id: string; title: string; body: string };
+type LaptopNote = { id: string; title: string; body: string };
 type NotesData = { notes: LaptopNote[] };
 
 function seedNotes(): NotesData {

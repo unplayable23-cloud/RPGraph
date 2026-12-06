@@ -83,7 +83,7 @@ export function BrowserApp({ ctx }: { ctx: LaptopContext }) {
 
 // ---------- Mail ----------
 
-export type MailMessage = { id: string; from: string; subject: string; body: string; read: boolean; folder: 'inbox' | 'sent' };
+type MailMessage = { id: string; from: string; subject: string; body: string; read: boolean; folder: 'inbox' | 'sent' };
 type MailData = { messages: MailMessage[] };
 
 function seedMail(name: string): MailData {
@@ -185,7 +185,7 @@ export function MailApp({ ctx }: { ctx: LaptopContext }) {
 
 // ---------- Calendar ----------
 
-export type CalEvent = { id: string; date: string; title: string };
+type CalEvent = { id: string; date: string; title: string };
 type CalendarData = { events: CalEvent[] };
 
 function seedCalendar(): CalendarData {
@@ -238,7 +238,7 @@ export function CalendarApp({ ctx }: { ctx: LaptopContext }) {
 
 // ---------- Documents ----------
 
-export type DocFile = { id: string; title: string; body: string; updatedAt: string };
+type DocFile = { id: string; title: string; body: string; updatedAt: string };
 type DocsData = { files: DocFile[] };
 
 function seedDocs(): DocsData {

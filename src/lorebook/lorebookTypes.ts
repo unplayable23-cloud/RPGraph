@@ -1,4 +1,4 @@
-export type LoreSecondaryLogic = 'and_any' | 'and_all' | 'not_any' | 'not_all';
+type LoreSecondaryLogic = 'and_any' | 'and_all' | 'not_any' | 'not_all';
 
 /**
  * RPGraph lore positions. ST mapping (verified against world-info.js enum):
@@ -7,7 +7,7 @@ export type LoreSecondaryLogic = 'and_any' | 'and_all' | 'not_any' | 'not_all';
  * 4 atDepth -> 'at-depth' (PRESERVED but NOT injected in Phase 1; reported as position-deferred)
  * 2 ANTop, 3 ANBottom, 5 EMTop, 6 EMBottom, 7 outlet -> 'unsupported' (preserved, position-unsupported)
  */
-export type LorePosition = 'before-context' | 'after-context' | 'at-depth' | 'unsupported';
+type LorePosition = 'before-context' | 'after-context' | 'at-depth' | 'unsupported';
 
 export type LoreEntry = {
   /** RPGraph-native stable id (never reused). */
@@ -77,7 +77,7 @@ export type LoreEntry = {
   preserved: Record<string, unknown>;
 };
 
-export type LorebookScanSettings = {
+type LorebookScanSettings = {
   /** Number of most-recent messages scanned (ST `world_info_depth`). */
   scanDepth: number;
   /** Default case-sensitive matching (ST `world_info_case_sensitive`). */

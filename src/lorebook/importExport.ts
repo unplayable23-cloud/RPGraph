@@ -419,7 +419,7 @@ export function importLorebook(value: unknown, fileName?: string): { lorebook: L
 }
 
 /** Tolerant native load. */
-export function normalizeRpgraphLorebook(value: unknown): Lorebook {
+function normalizeRpgraphLorebook(value: unknown): Lorebook {
   const book = value as Lorebook;
   if (!isRecord(book) || book.format !== 'rpgraph-lorebook') {
     throw new Error('The file is not an RPGraph lorebook.');

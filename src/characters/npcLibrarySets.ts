@@ -31,7 +31,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-export function isValidStorybookNpcSetSelection(value: unknown): value is StorybookNpcSetSelection {
+function isValidStorybookNpcSetSelection(value: unknown): value is StorybookNpcSetSelection {
   if (!isRecord(value)) return false;
   return (
     Array.isArray(value.includedSetIds) &&

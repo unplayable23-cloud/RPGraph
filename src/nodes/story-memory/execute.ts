@@ -12,9 +12,8 @@ import {
 } from '../../lorebook/storyMemory';
 import { storyMemoryMemo } from '../runScratch';
 
-export const storyMemoryInputLabel = 'Story Memory';
 export const defaultStoryMemoryInterval = 10;
-export const storyMemorySectionLabel = '[Story Memory]';
+const storyMemorySectionLabel = '[Story Memory]';
 
 export function storyMemoryInterval(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0

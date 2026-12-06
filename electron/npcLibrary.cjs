@@ -813,8 +813,6 @@ function createNpcLibraryService({ roots, openPath, decryptCharacter, displayFil
 
 module.exports = {
   createNpcLibraryService,
-  isValidCustomNpcSetId,
   npcLibraryRoots,
-  npcSetDirectory,
   scanNpcLibrary,
 };

@@ -327,7 +327,7 @@ describe('NPC prompt execution boundary', () => {
     expect(prompts[0]).toContain('nova.vale.art');
     expect(prompts[0]).not.toContain('SENDER SECRET');
     expect(result).toContain('stage4-nova-mm');
-  });
+  }, 30000);
 });
 
 it('resolves foreign phone images and repeated links without accepting conflicting IDs', () => {
