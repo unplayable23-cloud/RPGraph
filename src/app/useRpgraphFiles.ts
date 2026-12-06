@@ -20,6 +20,7 @@ import { rpStorybookJsonText, type RpStorybook } from '../nodes/rp-storybook/mod
 import type { RpCharacterCard } from '../storybook/characterCard';
 import { workflowNeedsStorybookSelection } from './workflowSnapshot';
 import { fileNameLabel, readableFileName } from './fileDisplayNames';
+import { nextSessionSlotName } from './sessionSlotNames';
 
 export type WorkflowSaveScope = 'workflow' | 'workflow-storybook';
 export type CharacterSaveLocation = 'characters' | 'npc-characters' | 'account-npc-characters' | 'choose';
@@ -1191,6 +1192,64 @@ export function useRpgraphFiles({
     }
   }
 
+  /**
+   * Writes the current state as an extra RP save of this walkthrough and makes
+   * it the active one. Always saves with `overwrite: false`, so an existing save
+   * can never be replaced; a conflict only means the number is taken.
+   */
+  async function saveSessionAsNewSlot() {
+    if (!activeSessionPathRef.current || !activeSessionFileName) {
+      requestSaveSession();
+      return;
+    }
+    const protection = !accountPassword && workspacePasswordRef.current ? 'encrypted' : activeSessionProtection;
+    const password = accountPassword || workspacePasswordRef.current || activeSessionPasswordRef.current;
+    if (protection === 'encrypted' && !password) {
+      notifySystem('error', 'New Save failed: the password is no longer available in memory.');
+      return;
+    }
+    const taken = new Set(
+      savedFiles
+        .filter((file) => file.type === 'session')
+        .map((file) => fileDisplayName(file.fileName) ?? file.name),
+    );
+    let name = nextSessionSlotName(
+      fileDisplayName(activeSessionFileName) || sessionName.trim() || suggestedSessionName(),
+      taken,
+    );
+    try {
+      // Saves whose filename is encrypted are not in `taken`, so the server's
+      // conflict answer is what actually decides a free number.
+      for (let attempt = 0; attempt < 50; attempt += 1) {
+        const session = await currentSession(name);
+        const result = await window.rpgraph.saveSession(name, session, protection, password, false);
+        if (result.conflict) {
+          taken.add(result.name || name);
+          name = nextSessionSlotName(name, taken);
+          continue;
+        }
+        setActiveSessionFileName(result.fileName);
+        rememberStartTarget(result.fileName);
+        setActiveSessionSavedTurn(latestSessionTurnNumber(session));
+        activeSessionPathRef.current = result.filePath;
+        setActiveSessionProtection(protection);
+        activeSessionPasswordRef.current = protection === 'encrypted' ? password : '';
+        setSessionName(result.name);
+        rememberFileDisplayName(result.fileName, result.name);
+        activateWorkflowSnapshot(await currentWorkflowForSave(), activeWorkflowFileName ?? 'Untitled workflow');
+        await refreshFiles(result.fileName);
+        notifySystem(
+          'info',
+          `New RP save: ${result.name} at Turn ${latestSessionTurnNumber(session)}${protection === 'encrypted' ? ' (password encrypted)' : ''}`,
+        );
+        return;
+      }
+      notifySystem('error', 'New Save failed: too many saves already use this name.');
+    } catch (error) {
+      notifySystem('error', `New Save failed: ${errorMessage(error)}`);
+    }
+  }
+
   async function openStartDialogAtStartup() {
     // Nothing is loaded in the background: the workspace stays empty until
     // the user opens a selection, so dismissing the dialog leaves it empty.
@@ -1428,6 +1487,7 @@ export function useRpgraphFiles({
     unlockOpenFilePath,
     unlockStoredFile,
     saveCurrentSession,
+    saveSessionAsNewSlot,
     openStartDialogAtStartup,
     loadDefaultWorkflow,
     restoreDefaultFiles,

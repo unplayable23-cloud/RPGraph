@@ -3,6 +3,7 @@ import { accountHandleMatches } from './character';
 import type { StorybookCharacter } from '../storybook/runtime';
 import type { MessageRecord } from '../types';
 import type { WhatsUpAlias } from './character';
+import { isUnknownNumberIdentity, normalizeUnknownNumber, unknownNumberAccountId } from './unknownNumbers';
 
 const key = messageAliasKey;
 
@@ -127,7 +128,13 @@ function resolveWrittenWhatsUpRecipient(characters: StorybookCharacter[], messag
     return { name: contact.name, accountId: contact.accountId };
   }
   if (distinct.size > 1) throw new Error(`Ambiguous WhatsUp recipient "${identity}". Use a unique account ID.`);
-  throw new Error(`Unknown WhatsUp recipient "${identity}". Use an existing full character name or account ID.`);
+  // Someone outside the cast may text the player, but only as a phone number.
+  // Names keep failing loudly: that guard is what catches the model mistyping
+  // a real character instead of silently inventing a contact for them.
+  if (isUnknownNumberIdentity(identity)) {
+    return { name: normalizeUnknownNumber(identity), accountId: unknownNumberAccountId(identity) };
+  }
+  throw new Error(`Unknown WhatsUp recipient "${identity}". Use an existing full character name, an account ID, or a phone number for someone outside the story.`);
 }
 
 /** Resolve both endpoints before a phone message can create any side effect. */

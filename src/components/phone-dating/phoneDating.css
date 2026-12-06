@@ -312,3 +312,33 @@
 .pt-celebration-ghost { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.16); padding: 10px 18px; font-size: 12.5px; border-radius: 12px; color: #e5dbe7; }
 .pt-celebration-ghost:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.25); }
 @media (prefers-reduced-motion: reduce) { .pt-celebration-duo, .pt-sparkle, .pt-celebration-center-badge { animation: none; } }
+
+@media (max-width: 900px) {
+  .pt-header > button.pt-back-btn {
+    width: 44px !important;
+    height: 44px !important;
+    flex: 0 0 44px !important;
+  }
+
+  .pt-main {
+    padding: 12px 14px !important;
+  }
+
+  .pt-trio-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .pt-trio-row > :nth-child(2) {
+    grid-column: 1 / -1 !important;
+  }
+
+  .pt-form input:not([type=file]):not([type=checkbox]),
+  .pt-form textarea,
+  .pt-form select,
+  .pt-app .pt-image-nav button,
+  .pt-photo > .pt-photo-remove,
+  .pt-app .pt-tabs .pt-tab-btn {
+    min-height: 44px !important;
+    min-width: 44px !important;
+  }
+}

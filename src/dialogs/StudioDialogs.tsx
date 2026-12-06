@@ -59,6 +59,10 @@ import {
 } from '../data-management/eventStore';
 import { NodeCustomSelect } from '../nodes/shared/NodeCustomSelect';
 import { PromptPreviewBlock } from '../nodes/shared/PromptTools';
+import { LorebookInspectorView } from '../nodes/lorebook/LorebookInspector';
+import { LorebookEditorView, type LorebookEditorActions } from '../nodes/lorebook/LorebookEditor';
+import { StoryMemoryView } from '../nodes/story-memory/StoryMemoryView';
+import { CharacterMemoryView } from '../nodes/character-memory/CharacterMemoryView';
 import { HighlightedPreviewText } from '../nodes/shared/HighlightedPreviewText';
 import { providerOption } from '../nodes/shared/providerHealthLabels';
 import { llmProviderKind } from '../llm/providerKind';
@@ -200,6 +204,11 @@ function StartDialogFileRow({
           <strong className="saved-file-name-container">
             <span className={`file-type-badge ${file.type}`}>{badge}</span>
             <span className="saved-file-name-text">{name}</span>
+            {selected && (
+              <span className="file-selected-checkmark" aria-label="Selected" title="Selected">
+                ✓
+              </span>
+            )}
             {file.protection === 'encrypted' && (
               <svg
                 width="12"
@@ -292,8 +301,41 @@ type StudioDialogsProps = {
     | 'character-stats-chart'
     | 'history-time-response'
     | 'event-manager-response'
-    | 'event-manager-appointments';
+    | 'event-manager-appointments'
+    | 'lorebook-editor'
+    | 'lorebook-inspector'
+    | 'story-memory'
+    | 'character-memory';
   onCloseText: () => void;
+  onSelectTextDialog?: (
+    view:
+      | 'text'
+      | 'output-highlighting'
+      | 'character-stats-context'
+      | 'character-stats-response'
+      | 'character-stats-prompts'
+      | 'character-stats-chart'
+      | 'history-time-response'
+      | 'event-manager-response'
+      | 'event-manager-appointments'
+      | 'lorebook-editor'
+      | 'lorebook-inspector'
+      | 'story-memory'
+      | 'character-memory',
+    nodeId: string,
+  ) => void;
+  lorebookEditorActions: LorebookEditorActions;
+  storyMemoryActions: {
+    setStoryMemoryText: (nodeId: string, text: string) => void;
+    setStoryMemoryUpdateMode: (nodeId: string, mode: 'auto' | 'manual') => void;
+    refreshStoryMemory: (nodeId: string) => Promise<void>;
+    resetStoryMemory: (nodeId: string) => Promise<void>;
+  };
+  characterMemoryActions: {
+    removeCharacterMemory: (nodeId: string, characterId: string, memoryId: string) => void;
+    addCharacterMemory: (nodeId: string, characterId: string, text: string) => void;
+    resetCharacterMemory: (nodeId: string, characterId: string | null) => Promise<void>;
+  };
   jsonDialogNode?: WorkflowNode;
   onCloseJson: () => void;
   showOptions: boolean;
@@ -1180,6 +1222,10 @@ export function StudioDialogs({
   nodes,
   textDialogView,
   onCloseText,
+  onSelectTextDialog,
+  lorebookEditorActions,
+  storyMemoryActions,
+  characterMemoryActions,
   jsonDialogNode,
   onCloseJson,
   showOptions,
@@ -1738,6 +1784,52 @@ export function StudioDialogs({
     textDialogNode?.data.nodeType === 'event-manager' && textDialogView === 'event-manager-response';
   const isEventManagerAppointmentsDialog =
     textDialogNode?.data.nodeType === 'event-manager' && textDialogView === 'event-manager-appointments';
+  const isLorebookInspectorDialog =
+    textDialogNode?.data.nodeType === 'lorebook' && textDialogView === 'lorebook-inspector';
+  const isLorebookEditorDialog =
+    textDialogNode?.data.nodeType === 'lorebook' && textDialogView === 'lorebook-editor';
+  const [lorebookEditorDirty, setLorebookEditorDirty] = useState(false);
+  const [pendingLorebookLeave, setPendingLorebookLeave] = useState<'close' | 'inspector' | null>(null);
+  const isStoryMemoryDialog =
+    textDialogNode?.data.nodeType === 'story-memory' && textDialogView === 'story-memory';
+  const isCharacterMemoryDialog =
+    textDialogNode?.data.nodeType === 'character-memory' && textDialogView === 'character-memory';
+  const storyMemoryNode = nodes.find(
+    (n) => n.data.kind === undefined && n.data.nodeType === 'story-memory',
+  );
+  const characterMemoryNode = nodes.find(
+    (n) => n.data.kind === undefined && n.data.nodeType === 'character-memory',
+  );
+  const lorebookNode = nodes.find(
+    (n) => n.data.kind === undefined && n.data.nodeType === 'lorebook',
+  );
+  const handleCloseTextDialog = useCallback(() => {
+    if (isLorebookEditorDialog && lorebookEditorDirty) {
+      setPendingLorebookLeave('close');
+      return;
+    }
+    setPendingLorebookLeave(null);
+    onCloseText();
+  }, [isLorebookEditorDialog, lorebookEditorDirty, onCloseText]);
+  const handleOpenLorebookInspectorTab = useCallback(() => {
+    if (!lorebookNode) return;
+    if (isLorebookEditorDialog && lorebookEditorDirty) {
+      setPendingLorebookLeave('inspector');
+      return;
+    }
+    setPendingLorebookLeave(null);
+    onSelectTextDialog?.('lorebook-inspector', lorebookNode.id);
+  }, [isLorebookEditorDialog, lorebookEditorDirty, lorebookNode, onSelectTextDialog]);
+  const handleConfirmLorebookLeave = useCallback(() => {
+    const leaveTarget = pendingLorebookLeave;
+    setLorebookEditorDirty(false);
+    setPendingLorebookLeave(null);
+    if (leaveTarget === 'inspector' && lorebookNode) {
+      onSelectTextDialog?.('lorebook-inspector', lorebookNode.id);
+    } else {
+      onCloseText();
+    }
+  }, [lorebookNode, onCloseText, onSelectTextDialog, pendingLorebookLeave]);
   const isHistoryDialog =
     textDialogNode?.data.nodeType === 'history' &&
     !isHistoryTimeResponseDialog &&
@@ -2172,11 +2264,11 @@ export function StudioDialogs({
           className="dialog-backdrop"
           role="presentation"
           onPointerDown={trackBackdropPointerDown}
-          onClick={(event) => closeFromBackdropClick(event, 'text', onCloseText)}
+          onClick={(event) => closeFromBackdropClick(event, 'text', handleCloseTextDialog)}
         >
           <section
             ref={activeDialog === 'text' ? activeDialogRef : undefined}
-            className={`text-dialog node-text-dialog${isOutputHighlightingDialog ? ' highlighting-text-dialog' : ''}${isCompressionDialog ? ' compression-text-dialog' : ''}${isHistoryDialog ? ' history-text-dialog' : ''}${isCharacterStatsChartDialog ? ' character-stats-chart-text-dialog' : ''}`}
+            className={`text-dialog node-text-dialog${isOutputHighlightingDialog ? ' highlighting-text-dialog' : ''}${isCompressionDialog ? ' compression-text-dialog' : ''}${isHistoryDialog ? ' history-text-dialog' : ''}${isCharacterStatsChartDialog ? ' character-stats-chart-text-dialog' : ''}${isLorebookEditorDialog || isLorebookInspectorDialog ? ' lorebook-text-dialog' : ''}`}
             role="dialog"
             aria-modal={activeDialog === 'text'}
             aria-hidden={activeDialog !== 'text'}
@@ -2203,6 +2295,14 @@ export function StudioDialogs({
                       ? ' Events LLM Output'
                     : isEventManagerAppointmentsDialog
                       ? ' Events'
+                    : isLorebookInspectorDialog
+                      ? ' Activation Inspector'
+                    : isLorebookEditorDialog
+                      ? ' Editor'
+                    : isStoryMemoryDialog
+                      ? ' Story Memory'
+                    : isCharacterMemoryDialog
+                      ? ' Character Memory'
                     : ' Text'}
                 </h2>
                 <p>
@@ -2222,15 +2322,63 @@ export function StudioDialogs({
                       ? 'Raw JSON response from the latest event call'
                     : isEventManagerAppointmentsDialog
                       ? 'Upcoming scheduled roleplay events as plain text'
+                    : isLorebookInspectorDialog
+                      ? 'Why every lorebook entry activated or failed this run'
+                    : isLorebookEditorDialog
+                      ? 'Edit lorebook entries, references, and injection settings'
+                    : isStoryMemoryDialog
+                      ? 'View and edit the durable story summary'
+                    : isCharacterMemoryDialog
+                      ? 'Per-character memories with add, delete, and reset'
                     : isHistoryDialog
                       ? 'Raw stored messages and formatted chat history'
                     : 'Full text and analysis'}
                 </p>
               </div>
-              <button type="button" className="close-button" onClick={onCloseText}>
+              <button type="button" className="close-button" onClick={handleCloseTextDialog}>
                 Close
               </button>
             </div>
+            {(isStoryMemoryDialog || isCharacterMemoryDialog) && (storyMemoryNode || characterMemoryNode) && (
+              <div className="dialog-nav-tabs" style={{ display: 'flex', gap: '6px', margin: '4px 0 10px 0' }}>
+                {storyMemoryNode && (
+                  <button
+                    type="button"
+                    className={`tab-button ${isStoryMemoryDialog ? 'active' : ''}`}
+                    onClick={() => onSelectTextDialog?.('story-memory', storyMemoryNode.id)}
+                  >
+                    Story Memory
+                  </button>
+                )}
+                {characterMemoryNode && (
+                  <button
+                    type="button"
+                    className={`tab-button ${isCharacterMemoryDialog ? 'active' : ''}`}
+                    onClick={() => onSelectTextDialog?.('character-memory', characterMemoryNode.id)}
+                  >
+                    Character Memory
+                  </button>
+                )}
+              </div>
+            )}
+            {(isLorebookEditorDialog || isLorebookInspectorDialog) && lorebookNode && (
+              <div className="dialog-nav-tabs" style={{ display: 'flex', gap: '6px', margin: '4px 0 10px 0' }}>
+                <button
+                  type="button"
+                  className={`tab-button ${isLorebookEditorDialog ? 'active' : ''}`}
+                  onClick={() => onSelectTextDialog?.('lorebook-editor', lorebookNode.id)}
+                >
+                  Lorebook Files & Entries
+                </button>
+                <button
+                  type="button"
+                  className={`tab-button ${isLorebookInspectorDialog ? 'active' : ''}`}
+                  onClick={handleOpenLorebookInspectorTab}
+                >
+                  Activation Diagnostics
+                </button>
+              </div>
+            )}
             <div className="text-form">
               {isOutputHighlightingDialog ? (
                 <div className="prompt-preview-blocks">
@@ -2242,6 +2390,31 @@ export function StudioDialogs({
                 </div>
               ) : isCharacterStatsChartDialog ? (
                 <CharacterStatsChartDialog node={textDialogNode} nodes={nodes} />
+              ) : isLorebookInspectorDialog ? (
+                <LorebookInspectorView node={textDialogNode} />
+              ) : isLorebookEditorDialog ? (
+                <LorebookEditorView
+                  node={textDialogNode}
+                  actions={lorebookEditorActions}
+                  onDirtyChange={setLorebookEditorDirty}
+                  pendingLeaveLabel={
+                    pendingLorebookLeave === 'close'
+                      ? 'closing the editor'
+                      : pendingLorebookLeave === 'inspector'
+                        ? 'switching to Activation Diagnostics'
+                        : null
+                  }
+                  onCancelLeave={() => setPendingLorebookLeave(null)}
+                  onConfirmLeave={handleConfirmLorebookLeave}
+                />
+              ) : isStoryMemoryDialog ? (
+                <StoryMemoryView node={textDialogNode} actions={storyMemoryActions} />
+              ) : isCharacterMemoryDialog ? (
+                <CharacterMemoryView
+                  node={textDialogNode}
+                  actions={characterMemoryActions}
+                  characters={appCharacters.map((character) => ({ id: character.sourceId, name: character.label }))}
+                />
               ) : isHistoryDialog ? (
                 <div className="history-inspection">
                   <div className="history-inspection-part">
@@ -4067,7 +4240,7 @@ export function StudioDialogs({
                 ) : (
                 <>
                 <div className={`connection-form${isChatGPTConnection ? ' connection-form-chatgpt' : ''}`}>
-                  <div className="connection-field">
+                  <div className="connection-field connection-field-preset-name">
                     <label htmlFor="connection-label">PRESET NAME</label>
                     <input
                       id="connection-label"
@@ -4075,7 +4248,7 @@ export function StudioDialogs({
                       onChange={(event) => onEditConnection('label', event.target.value)}
                     />
                   </div>
-                  {!isChatGPTConnection && <div className="connection-field">
+                  {!isChatGPTConnection && <div className="connection-field connection-field-base-url">
                     <label htmlFor="base-url">BASE URL</label>
                     {isComfyConnection ? (
                       <div className="comfy-workflow-row">
@@ -4642,6 +4815,26 @@ export function StudioDialogs({
                           </span>
                         </div>
                       )}
+                      {editingProviderKind === 'openai-compatible' && (
+                        <div className="connection-field connection-field-vision">
+                          <label className="node-toggle post-output-toggle connection-vision-label nodrag">
+                            <input
+                              className="nodrag nowheel"
+                              type="checkbox"
+                              checked={!!editingConnection.imageGeneration}
+                              onChange={(event) => onEditConnection('imageGeneration', event.target.checked)}
+                            />
+                            <span>Activate image generation</span>
+                          </label>
+                          <span
+                            className="node-info-button"
+                            data-tooltip="Checking this offers the connection as an image provider, calling the standard OpenAI images endpoint (POST /images/generations) with the Model ID above. The model must be an image model and the endpoint must return base64 (response_format b64_json). Reference images are not supported here; use ComfyUI or OpenRouter for those."
+                            aria-label="Image generation help"
+                          >
+                            ?
+                          </span>
+                        </div>
+                      )}
                       {isChatGPTConnection && chatgptSettings.authenticationField}
                       {!isChatGPTConnection && <div className="connection-field connection-field-api-key">
                         <label htmlFor="api-key">API KEY (OPTIONAL)</label>
@@ -4886,6 +5079,27 @@ export function StudioDialogs({
                               }}
                             />
                           </div>
+                          <div className="connection-field connection-sampling-field">
+                            <label htmlFor="connection-max-tokens">MAX TOKENS</label>
+                            <input
+                              id="connection-max-tokens"
+                              type="number"
+                              min={1}
+                              step={50}
+                              placeholder="No limit"
+                              value={editingConnection.maxTokens ?? ''}
+                              onChange={(event) => {
+                                const raw = event.target.value.trim();
+                                const parsed = raw === '' ? undefined : Math.trunc(Number(raw));
+                                onEditConnection(
+                                  'maxTokens',
+                                  parsed !== undefined && Number.isFinite(parsed) && parsed > 0
+                                    ? parsed
+                                    : undefined,
+                                );
+                              }}
+                            />
+                          </div>
                         </div>
                       </div>}
                     </>
@@ -4980,9 +5194,18 @@ export function StudioDialogs({
                     </button>
                   </div>
                   <div className="dialog-action-group">
-                    {!isComfyConnection && (
+                    {isComfyConnection ? (
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={onConnectComfyProvider}
+                        disabled={comfyProviderActionActive !== null}
+                      >
+                        {comfyProviderActionActive === 'models' ? 'Checking Models ...' : 'Check Models'}
+                      </button>
+                    ) : (
                       <button type="button" className="secondary" onClick={onCheckConnectionModels}>
-                      Check Models
+                        Check Models
                       </button>
                     )}
                     {!isComfyConnection && !isVoiceOnlyModel && !isImageModel && (

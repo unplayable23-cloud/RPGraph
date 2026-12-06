@@ -5,7 +5,7 @@ import type {
   RpDateTimeFormat,
   RpWeekdayLanguage,
 } from '../types';
-import { formatChatHistory } from '../workflow/textHelpers';
+import { formatChatHistory, type PromptHistoryRegexTransform } from '../workflow/textHelpers';
 
 export type HistoryOutputs = {
   rawHistory: string;
@@ -22,6 +22,7 @@ export type HistoryViewOptions = {
   lastTurnsCount: number;
   rpDateTimeFormat: RpDateTimeFormat;
   rpWeekdayLanguage: RpWeekdayLanguage;
+  promptRegexTransform?: PromptHistoryRegexTransform;
 };
 
 export function normalizeLocalDateTime(value: unknown) {
@@ -124,6 +125,7 @@ export function buildHistoryOutputs({
   lastTurnsCount,
   rpDateTimeFormat,
   rpWeekdayLanguage,
+  promptRegexTransform,
 }: HistoryViewOptions): HistoryOutputs {
   const hasStructuredHistory = messages.length > 0;
   const originalSessionHistory = hasStructuredHistory
@@ -133,6 +135,7 @@ export function buildHistoryOutputs({
         rpDateTimeFormat,
         rpWeekdayLanguage,
         messages, characters,
+        promptRegexTransform,
       )
     : fallbackOriginalHistory;
   const translatedSessionHistory = hasStructuredHistory
@@ -142,6 +145,7 @@ export function buildHistoryOutputs({
         rpDateTimeFormat,
         rpWeekdayLanguage,
         messages, characters,
+        promptRegexTransform,
       )
     : fallbackTranslatedHistory;
   const recentMessages = hasStructuredHistory
@@ -160,6 +164,7 @@ export function buildHistoryOutputs({
           rpDateTimeFormat,
           rpWeekdayLanguage,
           messages, characters,
+          promptRegexTransform,
         )
       : fallbackOriginalHistory,
   };

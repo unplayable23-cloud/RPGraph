@@ -89,6 +89,7 @@ import type {
   ImageAssistantModelState,
 } from '../chat/imageGenerationAssistant';
 import { imageGenerationCharacterContext } from '../chat/imageGenerationAssistant';
+import type { AvailableComfyModels } from '../app/useProviderConnections';
 import wallpaper1Url from '../assets/wallpapers/Wallpaper 1.jpg';
 import wallpaper2Url from '../assets/wallpapers/Wallpaper 2.jpg';
 
@@ -364,6 +365,8 @@ type PhonePanelProps = {
   onPhoneStatusBarEnabledChange: (enabled: boolean) => void;
   phoneClockRpDateTime?: string;
   imageAssistantModelStateById: Record<string, ImageAssistantModelState>;
+  availableComfyModels?: AvailableComfyModels;
+  onLoadComfyModels?: (connection: ConnectionPreset) => void;
   onSetImageAssistantLlmModelLoaded: (providerId: string, loaded: boolean) => Promise<void>;
   onUnloadImageAssistantComfyModel: (providerId: string) => Promise<void>;
   onRefreshImageAssistantModelState: (providerId: string) => void;
@@ -498,6 +501,8 @@ export function PhonePanel({
   onPhoneStatusBarEnabledChange,
   phoneClockRpDateTime,
   imageAssistantModelStateById,
+  availableComfyModels,
+  onLoadComfyModels,
   onSetImageAssistantLlmModelLoaded,
   onUnloadImageAssistantComfyModel,
   onRefreshImageAssistantModelState,
@@ -618,6 +623,22 @@ export function PhonePanel({
     if (screen === 'desktop') desktopRef.current?.focus();
   }, [screen, selectedCharacter?.id, isRunning]);
   const [whatsUpAliasEditorOpen, setWhatsUpAliasEditorOpen] = useState(false);
+  // Phone-width WhatsUp shows either the chat list or one conversation, never
+  // both. Desktop ignores this: its CSS keeps the two-pane split.
+  const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
+  const openedPhoneContactId = useRef<string | undefined>(undefined);
+
+  // A conversation opened from outside the list — a notification banner or a
+  // phone switch — should land on the conversation, not the chat list. Keyed
+  // on the contact id so it cannot re-open a thread the user just backed out
+  // of when `selectedPhoneContact` is merely a new object.
+  useEffect(() => {
+    const contactId = selectedPhoneContact?.character.id;
+    if (contactId && contactId !== openedPhoneContactId.current) {
+      setMobileThreadOpen(true);
+    }
+    openedPhoneContactId.current = contactId;
+  }, [selectedPhoneContact]);
   useEffect(() => {
     if (screen !== 'whatsup') {
       return;
@@ -1073,6 +1094,8 @@ export function PhonePanel({
         estimatedTokenBytesPerToken={estimatedTokenBytesPerToken}
         imageAssistantChatHistoryContext={imageAssistantChatHistoryContext}
         imageAssistantModelStateById={imageAssistantModelStateById}
+        availableComfyModels={availableComfyModels}
+          onLoadComfyModels={onLoadComfyModels}
         onSetImageAssistantLlmModelLoaded={onSetImageAssistantLlmModelLoaded}
         onUnloadImageAssistantComfyModel={onUnloadImageAssistantComfyModel}
         onRefreshImageAssistantModelState={onRefreshImageAssistantModelState}
@@ -1113,6 +1136,8 @@ export function PhonePanel({
           onGenerateImageAssistantImages={onGenerateImageAssistantImages}
           onSaveImageAssistantImage={onSaveImageAssistantImage}
           imageAssistantModelStateById={imageAssistantModelStateById}
+          availableComfyModels={availableComfyModels}
+          onLoadComfyModels={onLoadComfyModels}
           onSetImageAssistantLlmModelLoaded={onSetImageAssistantLlmModelLoaded}
           onUnloadImageAssistantComfyModel={onUnloadImageAssistantComfyModel}
           onRefreshImageAssistantModelState={onRefreshImageAssistantModelState}
@@ -1196,6 +1221,7 @@ export function PhonePanel({
             <span className="phone-matchme-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M19 13.5c1.2-1.3 1.8-2.7 1.8-3.9A4.1 4.1 0 0 0 12 6.9a4.1 4.1 0 0 0-8.8 2.7c0 1.2.6 2.6 1.8 3.9l7 6.8Z" />
+                <path d="M4.5 12.3h3.4l1.1-2 1.7 3.8 1.1-1.8h3.7" />
               </svg>
             </span>{phoneAppNotificationCounts.matchme > 0 && <span className="phone-desktop-app-badge" aria-hidden="true">{desktopBadgeLabel(phoneAppNotificationCounts.matchme)}</span>}<span>MatchMe</span>
           </button>
@@ -1221,6 +1247,9 @@ export function PhonePanel({
             <span className="phone-whatsup-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M18.8 5.2A8.9 8.9 0 0 0 4.7 15.9L3.4 20.4l4.7-1.2A8.9 8.9 0 1 0 18.8 5.2Z" />
+                <circle cx="9" cy="12" r="1" fill="#ffffff" stroke="none" />
+                <circle cx="12.2" cy="12" r="1" fill="#ffffff" stroke="none" />
+                <circle cx="15.4" cy="12" r="1" fill="#ffffff" stroke="none" />
               </svg>
             </span>
             {unreadWhatsUpCount > 0 && (
@@ -1249,9 +1278,9 @@ export function PhonePanel({
           >
             <span className="phone-gallery-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="4" />
-                <circle cx="8.5" cy="8.5" r="1.4" />
-                <path d="m4.5 18 5.5-5.5 3.2 3.2 2.1-2.1 4.2 4.4" />
+                <rect x="3" y="4.5" width="18" height="16" rx="3" />
+                <circle cx="9" cy="10" r="1.5" fill="#ffffff" stroke="none" />
+                <path d="m4 18.5 5.5-5 3.5 3.5 2.5-2.5 4.5 4" />
               </svg>
             </span>
             <span>Gallery</span>
@@ -1277,6 +1306,7 @@ export function PhonePanel({
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M4 7h3l1.2-2h7.6L17 7h3a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a1 1 0 0 1 1-1Z" />
                 <circle cx="12" cy="13" r="4" />
+                <circle cx="17.3" cy="10" r="1.2" fill="#ff6b6b" stroke="none" />
               </svg>
             </span>
             <span>Camera</span>
@@ -1302,10 +1332,11 @@ export function PhonePanel({
           >
             <span className="phone-banking-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 9 12 4l9 5" />
-                <path d="M4 9h16" />
-                <path d="M6 11v7M10 11v7M14 11v7M18 11v7" />
-                <path d="M3 20h18" />
+                <path d="M3 9.5 12 4.5l9 5" />
+                <path d="M4.5 9.5h15" />
+                <path d="M6.5 12v6M12 12v6M17.5 12v6" />
+                <path d="M4 20.5h16" />
+                <circle cx="18.4" cy="5.4" r="1.7" fill="#ffd166" stroke="none" />
               </svg>
             </span>
             {unreadBankingCount > 0 && (
@@ -1336,9 +1367,9 @@ export function PhonePanel({
           >
             <span className="phone-fotogram-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="5" />
-                <circle cx="12" cy="12" r="4" />
-                <circle cx="17.2" cy="6.8" r="1" />
+                <path d="M4 9.5V6.8A2.8 2.8 0 0 1 6.8 4h2.7M14.5 4h2.7A2.8 2.8 0 0 1 20 6.8v2.7M20 14.5v2.7a2.8 2.8 0 0 1-2.8 2.8h-2.7M9.5 20H6.8A2.8 2.8 0 0 1 4 17.2v-2.7" />
+                <circle cx="12" cy="12" r="3.6" />
+                <circle cx="12" cy="12" r="1" fill="#ffffff" stroke="none" />
               </svg>
             </span>
             {phoneAppNotificationCounts.fotogram > 0 && (
@@ -1368,7 +1399,11 @@ export function PhonePanel({
               : 'Open OnlyFriends'}
           >
             <span className="phone-onlyfriends-icon" aria-hidden="true">
-              <span className="phone-onlyfriends-monogram">OF</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="9.3" cy="12" r="4.6" />
+                <circle cx="14.7" cy="12" r="4.6" />
+                <path d="M12 15.4c-1.1-1.2-1.9-2.1-1.9-3a1.65 1.65 0 0 1 3.8 0c0 .9-.8 1.8-1.9 3Z" fill="#ffffff" stroke="none" />
+              </svg>
             </span>
             {phoneAppNotificationCounts.onlyfriends > 0 && (
               <span className="phone-desktop-app-badge" aria-hidden="true">
@@ -1398,9 +1433,9 @@ export function PhonePanel({
           >
             <span className="phone-notes-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M5 3h11l3 3v15a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" />
-                <path d="M15 3v4h4" />
-                <path d="M8 11h8M8 15h8M8 19h5" />
+                <path d="M6 3.5h8l4 4V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" />
+                <path d="M14 3.5V8h4" />
+                <path d="m9.3 15.7 4.6-4.6 2 2-4.6 4.6-2.5.7Z" />
               </svg>
             </span>
             {phoneAppNotificationCounts.notes > 0 && (
@@ -1429,7 +1464,12 @@ export function PhonePanel({
               ? `Open ChatGPD, ${phoneAppNotificationCounts.ai} new`
               : 'Open ChatGPD'}
           >
-            <span className="phone-chatgpd-icon" aria-hidden="true">AI</span>
+            <span className="phone-chatgpd-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4.5 5.5h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9.5L6 20.5V16.5h-.5a1 1 0 0 1-1-1v-8a2 2 0 0 1 2-2Z" />
+                <path d="M12 8.2c.3 1.5.9 2.1 2.4 2.4-1.5.3-2.1.9-2.4 2.4-.3-1.5-.9-2.1-2.4-2.4 1.5-.3 2.1-.9 2.4-2.4Z" fill="#ffffff" stroke="none" />
+              </svg>
+            </span>
             {phoneAppNotificationCounts.ai > 0 && (
               <span className="phone-desktop-app-badge" aria-hidden="true">
                 {desktopBadgeLabel(phoneAppNotificationCounts.ai)}
@@ -1510,7 +1550,10 @@ export function PhonePanel({
   }
 
   return (
-    <div className="phone-surface" style={whatsUpListStyle}>
+    <div
+      className={`phone-surface${mobileThreadOpen && selectedPhoneContact ? ' mobile-thread-open' : ''}`}
+      style={whatsUpListStyle}
+    >
       <div className="phone-list" aria-label="Phone chats">
         <PhoneAppListResizer app="whatsup" />
         <div className="phone-list-header">
@@ -1550,7 +1593,11 @@ export function PhonePanel({
               }`}
               type="button"
               key={contact.character.id}
-              onClick={() => { setWhatsUpAliasEditorOpen(false); onOpenPhoneContact(contact); }}
+              onClick={() => {
+                setWhatsUpAliasEditorOpen(false);
+                setMobileThreadOpen(true);
+                onOpenPhoneContact(contact);
+              }}
             >
               <CharacterAvatar
                 className="phone-avatar"
@@ -1615,6 +1662,17 @@ export function PhonePanel({
         ) : selectedPhoneContact ? (
           <>
             <div className="phone-chat-header">
+              <button
+                className="phone-home-button phone-thread-back"
+                type="button"
+                onClick={() => setMobileThreadOpen(false)}
+                aria-label="Back to chats"
+                title="Back to chats"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+              </button>
               <CharacterAvatar
                 className="phone-avatar large"
                 name={selectedPhoneContact.character.name}
@@ -1999,6 +2057,8 @@ export function PhonePanel({
                       onGenerateImageAssistantImages={onGenerateImageAssistantImages}
                       onSaveImageAssistantImage={onSaveImageAssistantImage}
                       imageAssistantModelStateById={imageAssistantModelStateById}
+                      availableComfyModels={availableComfyModels}
+                      onLoadComfyModels={onLoadComfyModels}
                       onSetImageAssistantLlmModelLoaded={onSetImageAssistantLlmModelLoaded}
                       onUnloadImageAssistantComfyModel={onUnloadImageAssistantComfyModel}
                       onRefreshImageAssistantModelState={onRefreshImageAssistantModelState}

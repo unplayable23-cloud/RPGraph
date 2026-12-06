@@ -8,6 +8,7 @@ import { createCharacterContainer } from './creator';
 import { validateCharacterAccountDirectory } from './profiles';
 import { withCharacterPortrait } from './portrait';
 import { faceCropFromEstimate, faceEstimate, type FaceEstimate } from './faceCrop';
+import { randomId } from '../utils/randomId';
 
 export type CharacterDestination = 'characters' | 'npc-characters' | 'account-npc-characters';
 export type CharacterAssistantMessage = {
@@ -48,7 +49,7 @@ const editableFields = new Set(['name', 'age', 'gender', 'description', 'persona
   'role', 'banking', 'phoneSettings', 'comfyConfig', 'apps', 'profileImage', 'customPortraits']);
 
 export function newAssistantCharacter(): Character {
-  const id = crypto.randomUUID();
+  const id = randomId();
   return { id, name: 'New Character', description: '', personality: '', speechStyle: '', hiddenAgency: '', relationships: [], role: '',
     playable: false, images: [], apps: normalizeCharacterApps({}, undefined, id, 'New Character') };
 }
@@ -177,7 +178,7 @@ export function parseCharacterAssistantResult(text: string, current: Character, 
     }
     const existingPosts = new Set(previous?.initialPosts?.map((post) => post.id));
     for (const post of account.initialPosts ?? []) {
-      if (!existingPosts.has(post.id)) post.id = crypto.randomUUID();
+      if (!existingPosts.has(post.id)) post.id = randomId();
     }
   }
   if (next.profileImage) {
@@ -233,8 +234,8 @@ export function characterAssistantPrompt(character: Character, messages: Charact
 
 export function copyAssistantCharacter(character: Character): Character {
   const copy = structuredClone(character);
-  copy.id = crypto.randomUUID();
-  const media = new Map(copy.images.map((image) => [image.id, crypto.randomUUID()]));
+  copy.id = randomId();
+  const media = new Map(copy.images.map((image) => [image.id, randomId()]));
   for (const image of copy.images) image.id = media.get(image.id)!;
   if (copy.profileImage) copy.profileImage.imageId = media.get(copy.profileImage.imageId)!;
   for (const portrait of Object.values(copy.customPortraits ?? {})) portrait.imageId = media.get(portrait.imageId)!;
@@ -244,7 +245,7 @@ export function copyAssistantCharacter(character: Character): Character {
     const alias = (account as NonNullable<NonNullable<Character['apps']>['whatsup']>).alias;
     if (alias?.avatarImageId) alias.avatarImageId = media.get(alias.avatarImageId)!;
     for (const post of account.initialPosts ?? []) {
-      post.id = crypto.randomUUID();
+      post.id = randomId();
       if (post.imageId) post.imageId = media.get(post.imageId)!;
     }
   }
@@ -270,7 +271,7 @@ export function assignCharacterImage(character: Character, imageId: string, use:
     if (!account) throw new Error(`Create the ${app} account in Social Accounts first.`);
     const posts = account.initialPosts ?? [];
     account.initialPosts = enabled
-      ? posts.some((post) => post.imageId === imageId) ? posts : [...posts, { id: crypto.randomUUID(), text: image.description, imageId }]
+      ? posts.some((post) => post.imageId === imageId) ? posts : [...posts, { id: randomId(), text: image.description, imageId }]
       : posts.filter((post) => post.imageId !== imageId);
     if (enabled) account.enabled = true;
   }

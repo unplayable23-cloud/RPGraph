@@ -91,4 +91,18 @@ describe('cross-app message aliases', () => {
     expect(resolveSocialMessageIdentity({ characters, messages: [], app: 'onlyfriends', identity: '@Photo_0' }).available).toBe(false);
     expect(() => resolveWhatsUpRecipient(characters, [], 'fg-0')).toThrow('Unknown');
   });
+
+  it('resolves full names with embedded quoted or parenthesized nicknames stripped, while rejecting bare first names', () => {
+    const characters = cast();
+    characters[0].name = "Randy 'Ren' Martinov";
+    characters[1].name = 'Renee (Rae) Martinov';
+    expect(resolveWhatsUpMessageParticipants(characters, [], { from: '@whatsup:Renee Martinov', to: '@whatsup:Randy Martinov' }))
+      .toMatchObject({ from: { name: 'Renee (Rae) Martinov', accountId: 'wa-1' }, to: { name: "Randy 'Ren' Martinov", accountId: 'wa-0' } });
+    expect(resolveWhatsUpRecipient(characters, [], '@whatsup:Ren Martinov').accountId).toBe('wa-0');
+    expect(resolveWhatsUpRecipient(characters, [], '@whatsup:Rae Martinov').accountId).toBe('wa-1');
+    expect(resolveWhatsUpRecipient(characters, [], '@whatsup:Randy M.').accountId).toBe('wa-0');
+    expect(resolveWhatsUpRecipient(characters, [], '@whatsup:Renee M.').accountId).toBe('wa-1');
+    expect(() => resolveWhatsUpRecipient(characters, [], '@whatsup:Randy')).toThrow('Unknown');
+    expect(() => resolveWhatsUpRecipient(characters, [], '@whatsup:Ren')).toThrow('Unknown');
+  });
 });

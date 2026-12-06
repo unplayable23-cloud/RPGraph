@@ -74,3 +74,69 @@ it('preserves Fotogram removal and pre-removal comments across save/load', () =>
   const restored = appStateFromSessionV2(session).turns[0].output.messages;
   expect(restored[0].socialReactions).toEqual(reactions.socialReactions);
 });
+
+it('accepts session metadata lorebookFileNames and rejects malformed ones', () => {
+  const base = save([]);
+  const withLorebooks = JSON.parse(JSON.stringify(base)) as typeof base;
+  withLorebooks.metadata.lorebookFileNames = {
+    'lorebook-node': ['slang.json', 'global.json'],
+  };
+  expect(isRpgraphSessionV2(withLorebooks)).toBe(true);
+
+  const badType: { metadata: { lorebookFileNames?: unknown } } = JSON.parse(JSON.stringify(base));
+  badType.metadata.lorebookFileNames = { 'lorebook-node': 'slang.json' };
+  expect(isRpgraphSessionV2(badType)).toBe(false);
+
+  const badInner: { metadata: { lorebookFileNames?: unknown } } = JSON.parse(JSON.stringify(base));
+  badInner.metadata.lorebookFileNames = { 'lorebook-node': ['slang.json', 7] };
+  expect(isRpgraphSessionV2(badInner)).toBe(false);
+
+  const unkeyed: { metadata: { lorebookFileNames?: unknown } } = JSON.parse(JSON.stringify(base));
+  unkeyed.metadata.lorebookFileNames = null;
+  expect(isRpgraphSessionV2(unkeyed)).toBe(false);
+
+  // A session without lorebook metadata stays valid (optional field).
+  expect(isRpgraphSessionV2(base)).toBe(true);
+});
+
+it('accepts session metadata lorebookGlobalFileNames and rejects malformed ones', () => {
+  const base = save([]);
+  const withGlobals = JSON.parse(JSON.stringify(base)) as typeof base;
+  withGlobals.metadata.lorebookGlobalFileNames = { 'lorebook-node': ['slang.json'] };
+  expect(isRpgraphSessionV2(withGlobals)).toBe(true);
+
+  const badType: { metadata: { lorebookGlobalFileNames?: unknown } } = JSON.parse(JSON.stringify(base));
+  badType.metadata.lorebookGlobalFileNames = { 'lorebook-node': 'slang.json' };
+  expect(isRpgraphSessionV2(badType)).toBe(false);
+
+  const badInner: { metadata: { lorebookGlobalFileNames?: unknown } } = JSON.parse(JSON.stringify(base));
+  badInner.metadata.lorebookGlobalFileNames = { 'lorebook-node': ['slang.json', 7] };
+  expect(isRpgraphSessionV2(badInner)).toBe(false);
+
+  const unkeyed: { metadata: { lorebookGlobalFileNames?: unknown } } = JSON.parse(JSON.stringify(base));
+  unkeyed.metadata.lorebookGlobalFileNames = null;
+  expect(isRpgraphSessionV2(unkeyed)).toBe(false);
+
+  expect(isRpgraphSessionV2(base)).toBe(true);
+});
+
+
+it('persists only the recent checkpoints, keeping opening-history ones', () => {
+  const turns: TurnRecord[] = Array.from({ length: 9 }, (_, index) => ({
+    id: index < 2 ? `opening-history-node-${index}` : `turn-${index}`,
+    number: index + 1, createdAt: '2026-10-03T10:00:00Z',
+    openingHistory: index < 2 || undefined,
+    input: { graphText: '', messages: [] }, output: { graphText: '', messages: [] },
+  }));
+  const session = sessionV2FromCurrentState({
+    name: 'Capped', settings: { englishProcessingEnabled: false, displayLanguage: 'English' },
+    workflowVariables: {}, turns, openingMessages: [],
+    turnCheckpoints: turns.map((turn) => ({ turnId: turn.id, createdTimelineEntryIds: [], nodeSnapshots: {} })),
+  }, { format: 'rpgraph-workflow', formatVersion: currentWorkflowFormatVersion,
+    savedAt: turns[0].createdAt, nodes: [], edges: [] }, []);
+
+  expect(session.runtime.undo.map((checkpoint) => checkpoint.turnId)).toEqual([
+    'opening-history-node-0', 'opening-history-node-1',
+    'turn-7', 'turn-8',
+  ]);
+});

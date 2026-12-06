@@ -254,6 +254,30 @@ describe('saved Storybook NPC sources', () => {
     assert.deepEqual(await fs.readdir(roots.user), ['edited.json']);
   });
 
+  it('scans RP saves from their own folder alongside the Storybooks in files', async () => {
+    const root = await temporaryDirectory();
+    const storybooksDirectory = path.join(root, 'files');
+    const savesDirectory = path.join(storybooksDirectory, 'saves');
+    const roots = {
+      bundled: path.join(root, 'bundled'),
+      user: path.join(root, 'user'),
+      storybooks: [storybooksDirectory, savesDirectory],
+    };
+    const character = characterCard('shared', 'storybook').character;
+    await writeJson(storybooksDirectory, 'story.json', { format: 'rpgraph-storybook', version: '3.0.0', characters: [character] });
+    await writeJson(savesDirectory, 'save.json', { format: 'rpgraph-session' });
+    await writeJson(savesDirectory, 'protected.json', { format: 'rpgraph-encrypted-session' });
+
+    const result = await scanNpcLibrary(roots);
+
+    // The save and the Storybook have to reach one records list: a lineage
+    // pairs a Storybook with its matching save across the two folders.
+    assert.deepEqual((result.previewIndex ?? []).map((entry: { fileName: string; kind: string }) =>
+      [entry.fileName, entry.kind]).sort(), [['protected.json', 'protected'], ['save.json', 'session'], ['story.json', 'storybook']]);
+    assert.equal(result.protectedSources, 1);
+    assert.deepEqual(result.entries.find((entry) => entry.tier === 'saved-storybook')?.character, character);
+  });
+
   it('refreshes changed and removed characters and deterministically resolves repeated IDs', async () => {
     const root = await temporaryDirectory();
     const roots = { bundled: path.join(root, 'bundled'), user: path.join(root, 'user'), storybooks: path.join(root, 'files') };
@@ -303,5 +327,60 @@ describe('saved Storybook NPC sources', () => {
     } finally {
       readFile.mockRestore();
     }
+  });
+});
+
+describe('NPC library sets', () => {
+  it('creates, scans, duplicates (from custom, default, and bundled), renames, and deletes sets', async () => {
+    const root = await temporaryDirectory();
+    const roots = { bundled: path.join(root, 'bundled'), user: path.join(root, 'user') };
+    await writeJson(roots.bundled, 'bundled-one.json', characterCard('bundled-1'));
+    await writeJson(roots.user, 'default-one.json', characterCard('default-1'));
+
+    const service = createNpcLibraryService({ roots, openPath: async () => '' });
+    const created = await service.createSet('Youngstown Cast');
+    assert.equal(created.set.id, 'youngstown-cast');
+    assert.equal(created.set.name, 'Youngstown Cast');
+    assert.equal(created.set.characterCount, 0);
+
+    // Write a character directly into the custom set directory and reload.
+    await writeJson(service.setDirectory(created.set.id), 'byron.json', characterCard('byron-1'));
+    const reloaded = await service.reload();
+    assert.equal(reloaded.sets.find((s) => s.id === 'default')?.characterCount, 1);
+    assert.equal(reloaded.sets.find((s) => s.id === 'youngstown-cast')?.characterCount, 1);
+    const byronEntry = reloaded.entries.find((e) => e.character.id === 'byron-1');
+    assert.equal(byronEntry?.setId, 'youngstown-cast');
+    assert.equal(byronEntry?.fileName, 'sets/youngstown-cast/byron.json');
+
+    // Duplicate the custom set.
+    const dupCustom = await service.duplicateSet('youngstown-cast', 'Youngstown AU');
+    assert.equal(dupCustom.set.id, 'youngstown-au');
+    assert.equal(dupCustom.set.characterCount, 1);
+    assert.ok(dupCustom.snapshot.entries.some((e) => e.setId === 'youngstown-au' && e.character.id === 'byron-1'));
+
+    // Duplicate from bundled built-in characters.
+    const dupBundled = await service.duplicateSet('bundled', 'Editable Built-ins');
+    assert.equal(dupBundled.set.characterCount, 1);
+    assert.ok(dupBundled.snapshot.entries.some((e) => e.setId === dupBundled.set.id && e.character.id === 'bundled-1'));
+
+    // Duplicate from default set.
+    const dupDefault = await service.duplicateSet('default', 'Default Clone');
+    assert.equal(dupDefault.set.characterCount, 1);
+    assert.ok(dupDefault.snapshot.entries.some((e) => e.setId === dupDefault.set.id && e.character.id === 'default-1'));
+
+    // Rename preserves set ID and characters.
+    const renamed = await service.renameSet('youngstown-au', 'Youngstown Dark');
+    assert.equal(renamed.set.id, 'youngstown-au');
+    assert.equal(renamed.set.name, 'Youngstown Dark');
+    assert.equal(renamed.set.characterCount, 1);
+
+    // Delete removes custom set cleanly, while rejecting built-in default deletion.
+    await assert.rejects(() => service.deleteSet('default'));
+    const deleted = await service.deleteSet('youngstown-au');
+    assert.equal(deleted.snapshot.sets.some((s) => s.id === 'youngstown-au'), false);
+    assert.equal(deleted.snapshot.entries.some((e) => e.setId === 'youngstown-au'), false);
+
+    // Path traversal is rejected.
+    assert.throws(() => service.setDirectory('../escape'));
   });
 });

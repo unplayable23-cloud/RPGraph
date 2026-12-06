@@ -93,7 +93,11 @@ const nodePaletteGroups: Array<{
   },
   {
     title: 'Story Context',
-    types: ['rp-storybook', 'rp-storybook-editor', 'context-builder'],
+    types: ['rp-storybook', 'rp-storybook-editor', 'lorebook', 'context-builder'],
+  },
+  {
+    title: 'Memory',
+    types: ['story-memory', 'character-memory'],
   },
 ];
 

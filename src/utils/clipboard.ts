@@ -1,3 +1,18 @@
+/**
+ * `navigator.clipboard` is undefined outside a secure context, which includes
+ * the mobile companion on a plain-http LAN address. Reading has no fallback
+ * there — `execCommand('paste')` is blocked — so this reports why instead of
+ * throwing "Cannot read properties of undefined".
+ */
+export async function readTextFromClipboard(): Promise<string> {
+  if (!navigator.clipboard?.readText) {
+    throw new Error(
+      'Clipboard reading is unavailable here. Browsers only allow it over https or on localhost — paste with the keyboard instead.',
+    );
+  }
+  return navigator.clipboard.readText();
+}
+
 export async function copyTextToClipboard(text: string) {
   if (navigator.clipboard) {
     try {

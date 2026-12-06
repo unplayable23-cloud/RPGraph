@@ -1,6 +1,12 @@
 import type { MessageRecord } from '../types';
 import { stripRecognizedSpeakerLabels } from '../workflow/textHelpers';
-import { coloredDialogueParts, quotedSpeechParts } from './textRendering';
+import {
+  coloredDialogueParts,
+  quotedSpeechParts,
+  stripFontTags,
+  stripSceneHeader,
+  stripVisualStorytellingBlocks,
+} from './textRendering';
 
 // A message split into the pieces the voice playback reads in order:
 // character quotes carry the speaker name, narration segments use null.
@@ -74,7 +80,10 @@ export function dialogueVoiceMessageSegments(
     : message.originalDialogue ?? [];
   const segments: DialogueVoiceSegment[] = [];
   for (const bodyText of messageBodyTexts(message, englishProcessingEnabled)) {
-    const visibleText = stripRecognizedSpeakerLabels(bodyText, speakerNames);
+    const visibleText = stripRecognizedSpeakerLabels(
+      stripFontTags(stripVisualStorytellingBlocks(stripSceneHeader(bodyText))),
+      speakerNames,
+    );
     const parts = dialogue.length > 0
       ? coloredDialogueParts(visibleText, dialogue)
       : quotedSpeechParts(visibleText);

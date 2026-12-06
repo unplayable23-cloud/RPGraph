@@ -76,6 +76,7 @@ export type ExecuteContext<TLlm = NodeLlmApi, TTextMetrics = TextMetricsApi> = {
   currentTurnId?: string;
   userControlledCharacterId?: string;
   appCharacters?: import('../storybook/runtime').StorybookCharacter[];
+  devicesByCharacter?: import('../devices/deviceInventory').DevicesByCharacter;
   matchMeDirectMessage?: import('../types').SocialDirectMessageRecord;
   outputNodeId: string;
   sourceHandle?: string | null;
@@ -87,6 +88,7 @@ export type ExecuteContext<TLlm = NodeLlmApi, TTextMetrics = TextMetricsApi> = {
   settingsValues: Record<string, string>;
   settingsValueDefinitions: SettingsValueDefinition[];
   promptActionSettings: PromptActionRuntimeSettings;
+  activePromptPreset?: import('../prompts/promptPresets').PromptPreset;
   rpDateTimeFormat: RpDateTimeFormat;
   rpWeekdayLanguage: RpWeekdayLanguage;
   referenceImages: ReferenceImageOptions;
@@ -174,6 +176,15 @@ export type NodeActions = {
   runCustomNodeButton: (nodeId: string, label: string) => Promise<void>;
   loadStorybookFile: (nodeId: string) => Promise<boolean>;
   importSillyTavernCharacter: (nodeId: string) => Promise<void>;
+  openLorebookPicker: (nodeId: string) => Promise<void>;
+  openLorebookEditor: (nodeId: string) => void;
+  showLorebookInspector: (nodeId: string) => void;
+  showStoryMemory: (nodeId: string) => void;
+  refreshStoryMemory: (nodeId: string) => Promise<void>;
+  resetStoryMemory: (nodeId: string) => Promise<void>;
+  setStoryMemoryText: (nodeId: string, text: string) => void;
+  showCharacterMemory: (nodeId: string) => void;
+  resetCharacterMemory: (nodeId: string) => Promise<void>;
   loadTextFile: (nodeId: string) => Promise<void>;
   loadContextBuilder: (nodeId: string) => Promise<void>;
   toggleContextBuilderItem: (nodeId: string, itemId: string, enabled: boolean) => void;

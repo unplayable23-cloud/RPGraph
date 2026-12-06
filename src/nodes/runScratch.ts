@@ -19,12 +19,19 @@ export type LlmPromptSwitchRunResult = {
   text: string;
 };
 
+export type LorebookRunResult = string;
+export type StoryMemoryRunResult = string;
+export type CharacterMemoryRunResult = string;
+
 export const runScratchKeys = {
   customNodeMemo: 'customNodeMemo',
   characterStatsMemo: 'characterStatsMemo',
   historyMemo: 'historyMemo',
   llmDecisionMemo: 'llmDecisionMemo',
   llmPromptSwitchMemo: 'llmPromptSwitchMemo',
+  lorebookMemo: 'lorebookMemo',
+  storyMemoryMemo: 'storyMemoryMemo',
+  characterMemoryMemo: 'characterMemoryMemo',
   memorySlotValues: 'memorySlotValues',
 } as const;
 
@@ -52,6 +59,18 @@ export function llmDecisionMemo(context: ExecuteContext) {
 
 export function llmPromptSwitchMemo(context: ExecuteContext) {
   return scratchMap<Promise<LlmPromptSwitchRunResult>>(context, runScratchKeys.llmPromptSwitchMemo);
+}
+
+export function lorebookMemo(context: ExecuteContext) {
+  return scratchMap<Promise<LorebookRunResult>>(context, runScratchKeys.lorebookMemo);
+}
+
+export function storyMemoryMemo(context: ExecuteContext) {
+  return scratchMap<Promise<StoryMemoryRunResult>>(context, runScratchKeys.storyMemoryMemo);
+}
+
+export function characterMemoryMemo(context: ExecuteContext) {
+  return scratchMap<Promise<CharacterMemoryRunResult>>(context, runScratchKeys.characterMemoryMemo);
 }
 
 export function memorySlotValues(context: ExecuteContext) {

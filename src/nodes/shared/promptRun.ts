@@ -239,6 +239,7 @@ export async function runActionAwarePrompt({
   streamsVisibleOutput,
   contributesToTokenCalibration,
   callLabel,
+  samplerOverrides,
   onDebug,
   random = Math.random,
 }: {
@@ -255,6 +256,7 @@ export async function runActionAwarePrompt({
   contributesToTokenCalibration: boolean;
   // Route heading of every call label, e.g. "Normal RP › RP Narrator".
   callLabel: string;
+  samplerOverrides?: import('../../prompts/promptPresets').PromptPresetSamplers;
   onDebug?: (debug: PromptRunDebug) => void;
   random?: () => number;
 }) {
@@ -895,6 +897,11 @@ export async function runActionAwarePrompt({
         : undefined,
       contributesToTokenCalibration,
       useConnectionSampling: true,
+      ...(samplerOverrides?.temperature !== undefined ? { temperature: samplerOverrides.temperature } : {}),
+      ...(samplerOverrides?.topP !== undefined ? { topP: samplerOverrides.topP } : {}),
+      ...(samplerOverrides?.presencePenalty !== undefined ? { presencePenalty: samplerOverrides.presencePenalty } : {}),
+      ...(samplerOverrides?.frequencyPenalty !== undefined ? { frequencyPenalty: samplerOverrides.frequencyPenalty } : {}),
+      ...(samplerOverrides?.maxResponseTokens !== undefined ? { maxTokens: samplerOverrides.maxResponseTokens } : {}),
     });
     recordOutputPass({
       label: outputStepLabel || actionReplay ? `${passLabel} output` : 'Initial action output',

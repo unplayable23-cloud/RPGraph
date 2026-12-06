@@ -47,6 +47,11 @@ body:has(.login-screen:not(.is-handoff)) {
   -webkit-app-region: no-drag;
 }
 
+html.rpgraph-web-mode .login-window-controls,
+.rpgraph-web-mode .login-window-controls {
+  display: none !important;
+}
+
 .login-window-controls button {
   position: relative;
   width: 46px;

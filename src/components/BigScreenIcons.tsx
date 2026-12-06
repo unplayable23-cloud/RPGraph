@@ -25,6 +25,32 @@ export function EventsIcon() {
   return <Icon><rect x="3.8" y="5.2" width="16.4" height="15" rx="2.4" /><path d="M3.8 10h16.4" /><path d="M8.2 3.2v3.6" /><path d="M15.8 3.2v3.6" /><path d="M8 13.6h.01M12 13.6h.01M16 13.6h.01M8 16.8h.01M12 16.8h.01" strokeWidth="2.4" /></Icon>;
 }
 
+export function LaptopIcon() {
+  return <Icon><rect x="5" y="4.5" width="14" height="9.5" rx="1.6" /><path d="M2.8 17.5h18.4l-1.8 2.4H4.6l-1.8-2.4Z" /></Icon>;
+}
+
+export function WalletIcon() {
+  return (
+    <Icon>
+      <rect x="3" y="5.5" width="18" height="13" rx="2.4" />
+      <path d="M3 9.8h18" />
+      <path d="M15 12.8h3.8a1 1 0 0 1 1 1v0a1 1 0 0 1-1 1H15a1 1 0 0 1-1-1v0a1 1 0 0 1 1-1Z" />
+      <circle cx="16.8" cy="13.8" r="0.75" fill="currentColor" />
+    </Icon>
+  );
+}
+
+export function InventoryIcon() {
+  return (
+    <Icon>
+      <rect x="4" y="7" width="16" height="13.5" rx="2.4" />
+      <path d="M9 7V4.8a1.8 1.8 0 0 1 1.8-1.8h2.4A1.8 1.8 0 0 1 15 4.8V7" />
+      <path d="M4 11.5h16" />
+      <path d="M10.2 11.5v3h3.6v-3" />
+    </Icon>
+  );
+}
+
 export function AutoTurnIcon() {
   return <Icon><path d="M5 6.5v11l7-5.5-7-5.5Z" /><path d="M12.5 6.5v11l7-5.5-7-5.5Z" /></Icon>;
 }

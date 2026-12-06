@@ -43,6 +43,14 @@ function handlers(reply: Reply) {
     createLlmAbortController: () => ({ signal: new AbortController().signal, dispose: () => {} }),
     requestLlmResponse: async (url: string, init: { body: string }) => {
       requests.push({ url, body: JSON.parse(init.body) });
+      if (typeof (reply as { rawSseText?: string }).rawSseText === 'string') {
+        const raw = (reply as { rawSseText: string }).rawSseText;
+        return {
+          ok: true,
+          text: async () => raw,
+          json: async () => JSON.parse(raw),
+        };
+      }
       return { ok: true, json: async () => reply.json, body: reply.events && sseBody(reply.events, reply.done) };
     },
     limitedResponseChunks: (stream: AsyncIterable<Uint8Array>) => stream,
@@ -157,3 +165,24 @@ it.each(chatCompletionProviders)('%s rejects a stream that reports an error afte
   };
   await expect(run(provider, true, reply)).rejects.toThrow('Upstream provider failed');
 });
+
+it.each(['openai-compatible', 'composite', 'venice'] as const)(
+  '%s non-streaming llm:chat-completion transparently parses SSE data: streams from always-streaming proxies',
+  async (provider) => {
+    const rawSseText = [
+      'data: {"choices":[{"delta":{"role":"assistant","content":"{\\"whatsUpApp\\":"}}]}',
+      '',
+      'data: {"choices":[{"delta":{"content":"[{\\"from\\":\\"@whatsup:Shane Dixon\\",\\"to\\":\\"@whatsup:Randy \'Ren\' Martinov\\",\\"message\\":\\"yo\\"}]}"}}]}',
+      '',
+      'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":120,"completion_tokens":25,"total_tokens":145}}',
+      '',
+      'data: [DONE]',
+      '',
+    ].join('\n');
+    const { result } = await run(provider, false, { rawSseText } as unknown as Reply);
+    expect(result.text).toBe(
+      '{"whatsUpApp":[{"from":"@whatsup:Shane Dixon","to":"@whatsup:Randy \'Ren\' Martinov","message":"yo"}]}',
+    );
+    expect([result.stats.inputTokens, result.stats.outputTokens, result.stats.totalTokens]).toEqual([120, 25, 145]);
+  },
+);

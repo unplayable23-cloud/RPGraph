@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './browserRpgraphStub';
 import '@xyflow/react/dist/style.css';
 import './styles.css';
+import './deviceStyles.css';
 import { AppEntry } from './AppEntry';
 import { panelViewSwitchPressEvent, panelViewSwitchReleaseEvent } from './app/panelViewSwitchEvent';
 

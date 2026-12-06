@@ -48,6 +48,7 @@ import {
   type PhoneBanner,
 } from '../chat/phoneBanners';
 import type { OnlyFriendsPurchasesByCharacter } from '../chat/onlyFriendsWallet';
+import type { DevicesByCharacter } from '../devices/deviceInventory';
 import type {
   ChatGpdChatsByCharacter,
   PhoneNotesByCharacter,
@@ -118,7 +119,7 @@ import type {
   WorkflowNodeData,
 } from '../types';
 
-export type ChatPanelView = 'chat' | 'phone' | 'events';
+export type ChatPanelView = 'chat' | 'phone' | 'laptop' | 'events';
 
 const phoneAuthorBadgesStorageKey = 'rpgraph-phone-author-badges-enabled';
 const chatReadsPhoneAppsStorageKey = 'rpgraph-chat-reads-phone-apps-enabled';
@@ -181,8 +182,13 @@ export function useRoleplayPanelRuntime({
     [nodeViewNodes],
   );
   const eventManagerAvailable = !!eventManagerNode;
+  // The laptop rides on the same story context as the phone (an RP Output
+  // node): without a running story there is no character to own one.
+  // Per-character possession is gated separately via resolveDeviceAccess.
+  const laptopAvailable = phoneAvailable;
   const chatPanelView: ChatPanelView =
     (storedChatPanelView === 'phone' && !phoneAvailable) ||
+    (storedChatPanelView === 'laptop' && !laptopAvailable) ||
     (storedChatPanelView === 'events' && !eventManagerAvailable)
       ? 'chat'
       : storedChatPanelView;
@@ -201,6 +207,8 @@ export function useRoleplayPanelRuntime({
   const [savedDynamicSocialUsers, setDynamicSocialUsers] = useState<DynamicSocialUsers>({});
   const [savedSocialConnectionsByCharacter, setSocialConnectionsByCharacter] =
     useState<SocialConnectionsByCharacter>({});
+  // Devices, inventory, and Nightshift access per character id; part of the RP save.
+  const [devicesByCharacter, setDevicesByCharacter] = useState<DevicesByCharacter>({});
   // Notes and ChatGPD chats per character id; part of the RP save.
   const [phoneNotesByCharacter, setPhoneNotesByCharacter] = useState<PhoneNotesByCharacter>({});
   const [chatGpdChatsByCharacter, setChatGpdChatsByCharacter] = useState<ChatGpdChatsByCharacter>({});
@@ -1306,7 +1314,7 @@ export function useRoleplayPanelRuntime({
   }
 
   function selectChatPanelView(view: ChatPanelView) {
-    if ((view === 'phone' && !phoneAvailable) || (view === 'events' && !eventManagerAvailable)) {
+    if ((view === 'phone' && !phoneAvailable) || (view === 'laptop' && !laptopAvailable) || (view === 'events' && !eventManagerAvailable)) {
       return;
     }
     setAccountLinkOpenRequest(undefined);
@@ -1338,6 +1346,27 @@ export function useRoleplayPanelRuntime({
     }
 
     setPhoneHomeRequestId((current) => current + 1);
+  }
+
+  /**
+   * Open the laptop for the currently viewed character. Unlike the phone tab,
+   * the laptop is story-gated: without an established, reachable, powered,
+   * unlocked device the view stays closed and the reason is reported.
+   */
+  function selectLaptopPanelView(): boolean {
+    if (!laptopAvailable) {
+      return false;
+    }
+    const character = viewedPhoneCharacter;
+    if (!character) {
+      notifySystem('warning', 'Select a character before opening the laptop.');
+      return false;
+    }
+    setSocialPostOpenRequest(undefined);
+    setSocialDirectMessageOpenRequest(undefined);
+    setAccountLinkOpenRequest(undefined);
+    setChatPanelView('laptop');
+    return true;
   }
 
   function cyclePhoneNotificationOwner() {
@@ -1712,6 +1741,8 @@ export function useRoleplayPanelRuntime({
     chatPanelView,
     selectChatPanelView,
     selectPhonePanelView,
+    laptopAvailable,
+    selectLaptopPanelView,
     phoneAvailable,
     cyclePhoneNotificationOwner,
     selectedCharacterId,
@@ -1778,6 +1809,8 @@ export function useRoleplayPanelRuntime({
     addSocialConnection,
     phoneNotesByCharacter,
     setPhoneNotesByCharacter,
+    devicesByCharacter,
+    setDevicesByCharacter,
     chatGpdChatsByCharacter,
     setChatGpdChatsByCharacter,
     toggleSocialLike,

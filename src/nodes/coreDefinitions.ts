@@ -103,6 +103,13 @@ import {
 import { TextPreviewNodeCard } from './text-preview/Card';
 import { executeTextPreviewNode } from './text-preview/execute';
 import { PhoneAppsNodeCard } from './phone-apps/Card';
+import { LorebookNodeCard } from './lorebook/Card';
+import { runLorebookNode } from './lorebook/run';
+import { defaultLorebookInjectionSettings } from './lorebook/model';
+import { StoryMemoryNodeCard } from './story-memory/Card';
+import { runStoryMemoryNode, defaultStoryMemoryInterval } from './story-memory/execute';
+import { CharacterMemoryNodeCard } from './character-memory/Card';
+import { runCharacterMemoryNode, defaultCharacterMemoryInterval } from './character-memory/execute';
 import { executePhoneAppsNode } from './phone-apps/execute';
 import type { CoreNodeCreationDefinition, PortDefinition } from './types';
 import { corePersistence } from './corePersistence';
@@ -138,6 +145,9 @@ const coreNodeLayout = {
   contextBuilderHeight: 620,
   llmDecisionWidth: 390,
   customNodeWidth: 365,
+  lorebookWidth: 430,
+  storyMemoryWidth: 400,
+  characterMemoryWidth: 400,
 } as const;
 
 const legacyPromptTokenSettingsNodeHeight = 660;
@@ -1083,6 +1093,99 @@ const coreNodeCreationDefinitions: Array<Omit<CoreNodeCreationDefinition, 'saveD
         preview: 'Used directly by phone apps',
         nodeType: 'phone-apps',
         connectionId: defaultConnectionId,
+      },
+    }),
+  },
+  {
+    type: 'lorebook',
+    dataVersion: currentCoreNodeVersions['lorebook'],
+    label: 'Lorebook',
+    description: 'Keyword-activated world lore (World Info compatible)',
+    menuDescription: 'Keyword-activated lore with SillyTavern World Info import',
+    origin: 'core',
+    singleton: false,
+    usesLlm: false,
+    ports: () => [
+      output('formatted-text', 'text', 'Activated Lore'),
+      output('json', 'json', 'Lorebook JSON'),
+    ],
+    Component: LorebookNodeCard,
+    execute: runLorebookNode,
+    create: ({ position, createId }) => ({
+      id: createId('lorebook'),
+      type: 'workflow',
+      position,
+      style: { width: coreNodeLayout.lorebookWidth },
+      data: {
+        label: 'Lorebook',
+        description: 'Keyword-activated world lore (World Info compatible)',
+        preview: 'No lorebook loaded',
+        nodeType: 'lorebook',
+        lorebookFileNames: [],
+        lorebookInjectionSettings: { ...defaultLorebookInjectionSettings },
+      },
+    }),
+  },
+  {
+    type: 'story-memory',
+    dataVersion: currentCoreNodeVersions['story-memory'],
+    label: 'Story Memory',
+    description: 'Durable story summary kept up to date as the story progresses',
+    menuDescription: 'Rolling story summary maintained between turns',
+    origin: 'core',
+    singleton: true,
+    usesLlm: true,
+    requiresPostOutputPermission: true,
+    ports: () => [
+      output('default', 'text', 'Story Memory'),
+      output('raw-summary', 'text', 'Raw Summary'),
+    ],
+    Component: StoryMemoryNodeCard,
+    execute: runStoryMemoryNode,
+    create: ({ defaultConnectionId, position, createId }) => ({
+      id: createId('story-memory'),
+      type: 'workflow',
+      position,
+      style: { width: coreNodeLayout.storyMemoryWidth },
+      data: {
+        label: 'Story Memory',
+        description: 'Durable story summary kept up to date as the story progresses',
+        preview: 'No story memory yet',
+        nodeType: 'story-memory',
+        connectionId: defaultConnectionId,
+        storyMemoryInterval: defaultStoryMemoryInterval,
+        runAfterRpOutput: true,
+      },
+    }),
+  },
+  {
+    type: 'character-memory',
+    dataVersion: currentCoreNodeVersions['character-memory'],
+    label: 'Character Memory',
+    description: 'Per-character memories extracted from the story and retrieved by relevance',
+    menuDescription: 'Per-character memory with relevance retrieval',
+    origin: 'core',
+    singleton: true,
+    usesLlm: true,
+    requiresPostOutputPermission: true,
+    ports: () => [
+      output('default', 'text', 'Relevant Memories'),
+    ],
+    Component: CharacterMemoryNodeCard,
+    execute: runCharacterMemoryNode,
+    create: ({ defaultConnectionId, position, createId }) => ({
+      id: createId('character-memory'),
+      type: 'workflow',
+      position,
+      style: { width: coreNodeLayout.characterMemoryWidth },
+      data: {
+        label: 'Character Memory',
+        description: 'Per-character memories extracted from the story and retrieved by relevance',
+        preview: 'No memories stored yet',
+        nodeType: 'character-memory',
+        connectionId: defaultConnectionId,
+        characterMemoryInterval: defaultCharacterMemoryInterval,
+        runAfterRpOutput: true,
       },
     }),
   },

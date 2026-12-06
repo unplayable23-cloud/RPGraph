@@ -32,9 +32,16 @@ export type NpcPublicationSource = Omit<NpcPublicationProvenance, 'pinned'> & {
   /** Images referenced by posts that no shipped character of this source owns. */
   gallery: Character['images'];
 };
+export type NpcLibrarySetInfo = {
+  id: string;
+  name: string;
+  characterCount: number;
+  builtin?: boolean;
+};
 export type NpcLibraryEntry = CharacterRegistryEntry & {
   tier: NpcLibraryTier;
   fileName: string;
+  setId?: string;
   character: Character;
   /** Key of the publication source providing this unprepared saved-Storybook character. */
   publicationSource?: string;
@@ -43,6 +50,7 @@ export type NpcLibraryEntry = CharacterRegistryEntry & {
 };
 export type NpcLibraryFileSummary = Omit<SavedFileSummary, 'storage'> & {
   tier: NpcLibraryTier;
+  setId?: string;
   storage?: 'npc-characters' | 'account-npc-characters';
   unlocked?: boolean;
 };
@@ -52,6 +60,7 @@ export type NpcLibrarySnapshot = {
   files: NpcLibraryFileSummary[];
   diagnostics: NpcLibraryDiagnostic[];
   skipped: number;
+  sets?: NpcLibrarySetInfo[];
   publicationSources?: NpcPublicationSource[];
   /** Encrypted Storybooks and RP Saves skipped without decryption. */
   protectedSources?: number;

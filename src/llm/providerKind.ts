@@ -101,6 +101,10 @@ export function isOpenRouterConnection(connection: ConnectionPreset): boolean {
   return llmProviderKind(connection) === 'openrouter';
 }
 
+export function isOpenAiCompatibleConnection(connection: ConnectionPreset): boolean {
+  return llmProviderKind(connection) === 'openai-compatible';
+}
+
 export function isGeminiConnection(connection: ConnectionPreset): boolean {
   return llmProviderKind(connection) === 'gemini';
 }

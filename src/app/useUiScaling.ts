@@ -35,15 +35,17 @@ export function useUiScaling(
   uiScale: number,
   setUiScale: Dispatch<SetStateAction<number>>,
 ) {
+  const isWebMode = typeof window !== 'undefined' && Boolean((window as any).__RPGRAPH_WEB_MODE__ || !window.rpgraph?.isDesktopApp);
   const [detectedDisplayScale, setDetectedDisplayScale] = useState(() =>
-    measuredDisplayScale(1),
+    isWebMode ? 1 : measuredDisplayScale(1),
   );
-  const maxUiScale = maxAdditionalUiScale(detectedDisplayScale);
-  const minUiScale = minAdditionalUiScale(detectedDisplayScale);
-  const appliedUiScale = Math.min(Math.max(validUiScale(uiScale), minUiScale), maxUiScale);
-  const effectiveUiScale = detectedDisplayScale * appliedUiScale;
+  const maxUiScale = isWebMode ? 1 : maxAdditionalUiScale(detectedDisplayScale);
+  const minUiScale = isWebMode ? 1 : minAdditionalUiScale(detectedDisplayScale);
+  const appliedUiScale = isWebMode ? 1 : Math.min(Math.max(validUiScale(uiScale), minUiScale), maxUiScale);
+  const effectiveUiScale = isWebMode ? 1 : detectedDisplayScale * appliedUiScale;
 
   useEffect(() => {
+    if (isWebMode) return;
     window.rpgraph.setZoomFactor(appliedUiScale);
 
     function updateDetectedDisplayScale() {
@@ -57,7 +59,7 @@ export function useUiScaling(
       window.removeEventListener('resize', updateDetectedDisplayScale);
       window.clearInterval(interval);
     };
-  }, [appliedUiScale]);
+  }, [appliedUiScale, isWebMode]);
 
   function changeUiScale(value: number) {
     setUiScale(Math.min(Math.max(validUiScale(value), minUiScale), maxUiScale));

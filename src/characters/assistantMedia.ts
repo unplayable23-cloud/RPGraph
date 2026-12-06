@@ -1,5 +1,6 @@
 import { assertSelectedImageSize, normalizeImageFile } from '../utils/imageNormalization';
 import type { RpStorybookCharacterImage } from '../nodes/rp-storybook/model';
+import { randomId } from '../utils/randomId';
 
 /** Reject animation before browser decoding can silently flatten it to one frame. */
 export function assertStaticCharacterImage(bytes: Uint8Array) {
@@ -20,7 +21,21 @@ export function assertStaticCharacterImage(bytes: Uint8Array) {
 export async function normalizeCharacterImage(file: File): Promise<RpStorybookCharacterImage> {
   assertSelectedImageSize(file);
   assertStaticCharacterImage(new Uint8Array(await file.arrayBuffer()));
-  const image = await normalizeImageFile(file, () => crypto.randomUUID(), 0.84);
+  const image = await normalizeImageFile(file, () => randomId(), 0.84);
   return { id: image.id, name: image.name, size: image.size, dataUrl: image.dataUrl,
     width: image.width, height: image.height, mimeType: 'image/jpeg', description: '' };
+}
+
+/**
+ * A generated image arrives as a data URL rather than a picked file. Turning it
+ * back into a File reuses the same size, animation and re-encoding checks as an
+ * uploaded one, instead of keeping a second, laxer path for generated images.
+ */
+export async function normalizeGeneratedCharacterImage(
+  dataUrl: string,
+  name: string,
+): Promise<RpStorybookCharacterImage> {
+  const blob = await (await fetch(dataUrl)).blob();
+  const file = new File([blob], name, { type: blob.type || 'image/png' });
+  return normalizeCharacterImage(file);
 }

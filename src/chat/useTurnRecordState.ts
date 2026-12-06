@@ -26,6 +26,7 @@ import {
   removeCreatedPhoneNoteFromLastTurn,
   replaceCreatedPhoneNoteInLastTurn,
 } from './phoneAppHistoryMessages';
+import { randomId } from '../utils/randomId';
 
 type ActiveTurnCollector = {
   turnId: string;
@@ -518,7 +519,7 @@ export function useTurnRecordState({
       if (!entries.length) return true;
       const createdAt = new Date().toISOString();
       activeTurnCollectorRef.current = {
-        turnId: `app-${crypto.randomUUID()}`, turnNumber: (turnsRef.current[turnsRef.current.length - 1]?.number ?? 0) + 1,
+        turnId: `app-${randomId()}`, turnNumber: (turnsRef.current[turnsRef.current.length - 1]?.number ?? 0) + 1,
         createdAt, part: 'input', inputMessages: [], outputMessages: [],
       };
       entries.forEach((entry) => appendMessage(entry));

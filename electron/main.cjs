@@ -1,10 +1,27 @@
 const { supportsComfyImageReferences, prepareComfyImageReferences, uploadComfyImageReference } = require('./comfyImageReferences.cjs');
 const { compatibleModel, compatibleReasoningOptions, mergeCompatibleNativeModels } = require('../shared/compatibleModels.cjs');
 const { normalizeReasoningCapabilities, normalizeReasoningEffort, normalizeLmStudioReasoning, normalizeOllamaReasoning, ollamaReasoningOptions } = require('../shared/reasoning.cjs');
-const { safeWorkflowBaseName, safeStorybookBaseName, safeCharacterCardBaseName } = require('./fileNames.cjs');
+const { safeWorkflowBaseName, safeStorybookBaseName, safeCharacterCardBaseName, safeLorebookBaseName } = require('./fileNames.cjs');
+const { lorebookMetadata } = require('./lorebookFormat.cjs');
 const { privateFileType } = require('./filenamePrivacy.cjs');
 const { bundledJsonFilesByFormat } = require('./bundledJsonFiles.cjs');
 const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, shell } = require('electron');
+
+const registeredIpcHandlers = new Map();
+const originalIpcHandle = ipcMain.handle.bind(ipcMain);
+ipcMain.handle = function (channel, handler) {
+  registeredIpcHandlers.set(channel, handler);
+  return originalIpcHandle(channel, handler);
+};
+
+// Process-level unhandled rejection guard (P0-3): log non-fatal async rejections
+// instead of letting Node 22 terminate the entire Electron main process.
+process.on('unhandledRejection', (reason) => {
+  console.error('[RPGraph Main] Unhandled promise rejection:', reason);
+});
+process.on('uncaughtExceptionMonitor', (err, origin) => {
+  console.error(`[RPGraph Main] Uncaught exception (${origin}):`, err);
+});
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
 const fs = require('node:fs/promises');
@@ -14,6 +31,7 @@ const https = require('node:https');
 const os = require('node:os');
 const path = require('node:path');
 const { openRouterImageBody, openRouterResponseImages } = require('./openRouterImages.cjs');
+const { openAiCompatibleImageBody, openAiCompatibleResponseImages } = require('./openAiCompatibleImages.cjs');
 const { createUnslothApi } = require('./unslothApi.cjs');
 const { createTextStreamBatch } = require('./streamBatch.cjs');
 const { currentScryptParameters } = require('./encryptionFormat.cjs');
@@ -45,6 +63,7 @@ const {
   storybookMetadata,
   storybookVersionStatus,
 } = require('./storybookFormat.cjs');
+const { migrateStoredFileFolders } = require('./storedFileFolders.cjs');
 const {
   characterCardMetadata,
   characterCardVersionStatus,
@@ -243,7 +262,10 @@ const chatgptAuth = createChatGPTAuth({
   },
   openBrowser: url => shell.openExternal(url),
 });
-app.on('will-quit', () => { chatgptAuth.dispose(); });
+app.on('will-quit', () => {
+  chatgptAuth.dispose();
+  webServerInstance?.stop();
+});
 let npcLibraryService;
 const workspaceOperations = require('./workspaceOperations.cjs').createWorkspaceOperations();
 
@@ -281,7 +303,7 @@ function makeNpcLibraryService(root, sourcePreferences) {
       resourcesPath: process.resourcesPath,
       projectRootPath,
       userDataPath: app.getPath('userData'),
-    }), storybooks: path.join(root, 'files'),
+    }), storybooks: [path.join(root, 'files'), path.join(root, 'files', 'saves')],
       ...(localAccounts.active ? { account: path.join(root, 'npc-characters') } : {}),
     },
     openPath: (directory) => shell.openPath(directory),
@@ -297,6 +319,7 @@ function makeNpcLibraryService(root, sourcePreferences) {
 }
 
 async function initializeAccountWorkspace() {
+  await ensureStoredFileFolders();
   approvedFilePaths.clear();
   approvedWorkflowPaths.clear();
   workspaceProtection.activate('');
@@ -514,11 +537,44 @@ function filesDirectory() {
   return path.join(localAccounts.root, 'files');
 }
 
+/** RP saves live under files/, so a workflow or storybook stays easy to find. */
+function savesDirectory() {
+  return path.join(filesDirectory(), 'saves');
+}
+
+function lorebooksDirectory() {
+  return path.join(filesDirectory(), 'lorebooks');
+}
+
 function charactersDirectory() {
   return path.join(localAccounts.root, 'characters');
 }
 
+/**
+ * Creates the save and lorebook folders for the current workspace, and the
+ * first time they are missing, moves the files that belong in them out of
+ * files/. Runs at startup and on every account switch, since each account has
+ * its own root.
+ */
+async function ensureStoredFileFolders() {
+  await fs.mkdir(filesDirectory(), { recursive: true });
+  // mkdir returns the first directory it created, so a missing saves/ is also
+  // the signal that this workspace has not been split into folders yet.
+  const created = await fs.mkdir(savesDirectory(), { recursive: true });
+  await fs.mkdir(lorebooksDirectory(), { recursive: true });
+  if (!created) return;
+  const { moved, skipped } = await migrateStoredFileFolders(filesDirectory());
+  for (const entry of moved) {
+    console.log(`[RPGraph Files] Moved ${entry.fileName} into ${entry.folder}/`);
+  }
+  for (const entry of skipped) {
+    console.warn(`[RPGraph Files] Left ${entry.fileName} in files/: ${entry.reason}`);
+  }
+}
+
 function storedFileDirectory(storage) {
+  if (storage === 'saves') return savesDirectory();
+  if (storage === 'lorebooks') return lorebooksDirectory();
   if (storage === 'characters') return charactersDirectory();
   if (storage === 'npc-characters') return npcLibraryService.current().roots.user;
   if (storage === 'account-npc-characters') {
@@ -551,7 +607,9 @@ async function listedFilesInDirectory(directory, storage) {
 }
 
 function isStoredFilePath(filePath) {
-  return path.dirname(path.resolve(filePath)) === path.resolve(filesDirectory());
+  const directory = path.dirname(path.resolve(filePath));
+  return [filesDirectory(), savesDirectory(), lorebooksDirectory()]
+    .some((stored) => directory === path.resolve(stored));
 }
 
 async function loadImageDialogDirectory() {
@@ -690,7 +748,13 @@ async function filenameEncryptionMetadata(filePath) {
   finally { buffer.fill(0); await file?.close(); }
 }
 
-async function storedPayloadContents(value, filePath) {
+/**
+ * `compact` drops the indentation. RP saves use it: a save is machine-written
+ * and machine-read, and the indentation alone was over a third of a large one.
+ * Workflows, Storybooks and lorebooks stay indented so they can still be read
+ * and hand-edited.
+ */
+async function storedPayloadContents(value, filePath, compact = false) {
   let payload = value;
   if (privateFileType(path.basename(filePath)) && path.basename(filePath).slice(2, 5) === '2xQ') {
     const metadata = await filenameEncryptionMetadata(filePath);
@@ -698,7 +762,7 @@ async function storedPayloadContents(value, filePath) {
     payload = { filenameEncryption: metadata, ...value };
     payload.filenameEncryption = metadata;
   }
-  return `${JSON.stringify(payload, null, 2)}\n`;
+  return `${compact ? JSON.stringify(payload) : JSON.stringify(payload, null, 2)}\n`;
 }
 
 async function storedDisplayName(fileName, fallback, password, filePath = path.join(filesDirectory(), fileName)) {
@@ -764,6 +828,9 @@ async function finishStoredSave(previousFilePath) {
 }
 
 function storedFileMetadata(value) {
+  if (value?.format === 'rpgraph-lorebook') {
+    return lorebookMetadata(value);
+  }
   if (value?.format === 'rpgraph-storybook') {
     return storybookMetadata(value);
   }
@@ -863,6 +930,9 @@ function assertSavablePayload(value, type) {
   if (type === 'storybook' &&
       (value?.format !== 'rpgraph-storybook' || value.version !== currentStorybookFormatVersion)) {
     throw new Error(`Only RPGraph Storybook Format ${currentStorybookFormatVersion} payloads can be saved.`);
+  }
+  if (type === 'lorebook' && !lorebookMetadata(value).compatible) {
+    throw new Error('Only RPGraph Lorebook Format 1.0.0 payloads can be saved.');
   }
 }
 
@@ -1642,6 +1712,12 @@ async function readRpgraphFileContents(filePath, password) {
         : value,
     };
   }
+  if (metadata.type === 'lorebook') {
+    return {
+      metadata,
+      value,
+    };
+  }
   throw new Error('This is not a supported RPGraph file.');
 }
 
@@ -2389,6 +2465,62 @@ function throwStreamedProviderError(chunk) {
       ? error.message
       : JSON.stringify(error);
   throw new Error(JSON.stringify({ error: { ...(typeof error === 'object' ? error : {}), message } }));
+}
+
+function parseChatCompletionSsePayload(rawText, isVenice = false) {
+  let content = '';
+  let usage;
+  let finishReason = '';
+  for (const rawLine of String(rawText ?? '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line.startsWith('data:')) {
+      continue;
+    }
+    const data = line.slice(5).trim();
+    if (!data || data === '[DONE]') {
+      continue;
+    }
+    let chunk;
+    try {
+      chunk = JSON.parse(data);
+    } catch {
+      continue;
+    }
+    throwStreamedProviderError(chunk);
+    const choice = chunk.choices?.[0];
+    const deltaText = isVenice
+      ? veniceResponseText({ choices: [choice] })
+      : (textFromChatMessage(choice?.delta) || (!content ? textFromChatChoice(choice) : ''));
+    if (deltaText) {
+      content += deltaText;
+    }
+    if (typeof choice?.finish_reason === 'string' && choice.finish_reason) {
+      finishReason = choice.finish_reason;
+    }
+    if (chunk.usage) {
+      usage = chunk.usage;
+    }
+  }
+  return {
+    choices: [{ message: { content }, finish_reason: finishReason || 'stop' }],
+    ...(usage ? { usage } : {}),
+  };
+}
+
+// Some OpenAI-compatible reverse proxies / custom endpoints return an SSE
+// "data: {...}" stream even when stream: false is requested on /chat/completions.
+// Parse standard JSON when possible and transparently reassemble SSE frames otherwise.
+async function parseChatCompletionResponse(response, options = {}) {
+  const isVenice = Boolean(options?.isVenice);
+  if (typeof response.text === 'function') {
+    const rawText = await response.text();
+    const trimmed = String(rawText ?? '').trim();
+    if (trimmed.startsWith('data:') || /(?:^|\r?\n)\s*data:\s*\{/.test(trimmed)) {
+      return parseChatCompletionSsePayload(trimmed, isVenice);
+    }
+    return JSON.parse(trimmed);
+  }
+  return response.json();
 }
 
 function llmRequestId(request) {
@@ -3282,13 +3414,14 @@ async function repairComfyWorkflowWithLlm(workflowPath, connection, abort, role 
         messages: [{ role: 'user', content: repairPrompt }],
         ...chatCompletionReasoningOptions(connection),
         temperature: 0.1,
+        stream: false,
       }),
     }, abort);
 
     if (!response.ok) {
       throw new Error(await readError(response));
     }
-    const result = await response.json();
+    const result = await parseChatCompletionResponse(response);
     responseText = textFromChatChoice(result.choices?.[0]);
   }
 
@@ -4475,6 +4608,24 @@ ipcMain.handle('venice:generate-speech', async (_event, request) => {
   }
 });
 
+ipcMain.handle('openai-compatible:generate-images', async (_event, request) => {
+  const abort = createLlmAbortController(request);
+  try {
+    const response = await requestLlmResponse(endpoint(request.connection.baseUrl, 'images/generations'), {
+      method: 'POST',
+      headers: requestHeaders(request.connection),
+      body: JSON.stringify(openAiCompatibleImageBody(request)),
+    }, abort);
+    if (!response.ok) throw new Error(await readError(response));
+    return openAiCompatibleResponseImages(await response.json());
+  } catch (error) {
+    if (abort.signal.aborted) return cancelledLlmIpcResult();
+    return failedLlmIpcResult(error);
+  } finally {
+    abort.dispose();
+  }
+});
+
 ipcMain.handle('openrouter:generate-images', async (_event, request) => {
   const abort = createLlmAbortController(request);
   try {
@@ -4860,6 +5011,7 @@ handleWorkspace('llm:chat-completion', async (_event, request) => {
           ...(Number.isInteger(request.maxTokens) && request.maxTokens > 0
             ? { max_tokens: request.maxTokens }
             : {}),
+          stream: false,
         }),
       }, abort);
 
@@ -4867,7 +5019,7 @@ handleWorkspace('llm:chat-completion', async (_event, request) => {
         throw new Error(await readError(response));
       }
 
-      const result = await response.json();
+      const result = await parseChatCompletionResponse(response);
       const choice = result.choices?.[0];
       const content = textFromChatChoice(choice);
       if (!content) {
@@ -4891,7 +5043,7 @@ handleWorkspace('llm:chat-completion', async (_event, request) => {
         throw new Error(await readError(response));
       }
 
-      const result = await response.json();
+      const result = await parseChatCompletionResponse(response, { isVenice: true });
       const content = veniceResponseText(result);
       if (!content) {
         throw emptyChatCompletionTextError(result.choices?.[0]);
@@ -4917,6 +5069,7 @@ handleWorkspace('llm:chat-completion', async (_event, request) => {
         ...(Number.isInteger(request.maxTokens) && request.maxTokens > 0
           ? { max_tokens: request.maxTokens }
           : {}),
+        stream: false,
       }),
     }, abort);
 
@@ -4924,7 +5077,7 @@ handleWorkspace('llm:chat-completion', async (_event, request) => {
       throw new Error(await readError(response));
     }
 
-    const result = await response.json();
+    const result = await parseChatCompletionResponse(response);
     const choice = result.choices?.[0];
     const content = textFromChatChoice(choice);
     if (!content) {
@@ -5655,7 +5808,11 @@ ipcMain.handle('system:resource-stats', async () => ({
 }));
 
 handleWorkspace('file:list', async () => {
-  const files = await listedFilesInDirectory(filesDirectory(), 'files');
+  const files = (await Promise.all([
+    listedFilesInDirectory(filesDirectory(), 'files'),
+    listedFilesInDirectory(savesDirectory(), 'saves'),
+    listedFilesInDirectory(lorebooksDirectory(), 'lorebooks'),
+  ])).flat();
   return files.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
 });
 
@@ -5691,7 +5848,17 @@ handleWorkspace('workspace:protection', async (_event, password) => {
   return npcLibraryService.setGamePassword(password || localAccounts.password);
 });
 
-handleWorkspace('npc-library:open-folder', async () => npcLibraryService.openUserDirectory());
+handleWorkspace('npc-library:open-folder', async (_event, setId) => npcLibraryService.openUserDirectory(setId));
+
+handleWorkspace('npc-library:create-set', async (_event, name) => npcLibraryService.createSet(name));
+
+handleWorkspace('npc-library:duplicate-set', async (_event, request) =>
+  npcLibraryService.duplicateSet(request?.sourceSetId, request?.newName));
+
+handleWorkspace('npc-library:rename-set', async (_event, request) =>
+  npcLibraryService.renameSet(request?.setId, request?.newName));
+
+handleWorkspace('npc-library:delete-set', async (_event, setId) => npcLibraryService.deleteSet(setId));
 
 handleWorkspace('workflow:save-named', async (_event, request) => {
   workspaceProtection.require(request);
@@ -5763,13 +5930,43 @@ handleWorkspace('storybook:save', async (_event, request) => {
   return { fileName, name: baseName, filePath };
 });
 
+handleWorkspace('lorebook:save', async (_event, request) => {
+  workspaceProtection.require(request);
+  assertSavablePayload(request?.lorebook, 'lorebook');
+  const directory = lorebooksDirectory();
+  await fs.mkdir(directory, { recursive: true });
+  const { baseName, fileName, filePath, previousFilePath } = await storedSaveTarget(directory, request?.name ?? request?.lorebook?.name, safeLorebookBaseName, request, 'lorebook');
+  if (request.overwrite) {
+    if (previousFilePath) await assertOverwriteType(previousFilePath, 'lorebook');
+    await assertOverwriteType(filePath, 'lorebook');
+  }
+  try {
+    const contents = `${JSON.stringify(request.lorebook, null, 2)}\n`;
+    if (request.overwrite) {
+      await writeTextFileAtomically(filePath, contents);
+    } else {
+      await writeNewTextFileAtomically(filePath, contents);
+    }
+  } catch (error) {
+    if (!request.overwrite && error && error.code === 'EEXIST') {
+      return { conflict: true, fileName, name: baseName };
+    }
+    throw error;
+  }
+  await finishStoredSave(previousFilePath);
+  approveFilePath(filePath);
+  return { fileName, name: baseName, filePath };
+});
+
 handleWorkspace('character:save', async (_event, request) => {
   workspaceProtection.require(request);
   const destination = request?.destination ?? 'characters';
   if (destination !== 'characters' && destination !== 'npc-characters' && destination !== 'account-npc-characters') {
     throw new Error('Choose a valid character export location.');
   }
-  const directory = storedFileDirectory(destination);
+  const directory = destination === 'npc-characters' && request?.npcSetId
+    ? npcLibraryService.setDirectory(request.npcSetId)
+    : storedFileDirectory(destination);
   await fs.mkdir(directory, { recursive: true });
   const card = request?.characterCard;
   if (
@@ -5845,7 +6042,16 @@ handleWorkspace('file:save-to-path', async (_event, request) => {
       : protection === 'plain'
         ? request.storybook
         : (() => { throw new Error('Choose Plain JSON or Password encrypted.'); })();
-  } else if (kind === 'session') {
+    } else if (kind === 'lorebook') {
+    baseName = safeLorebookBaseName(request?.name ?? request?.lorebook?.name);
+    expectedType = 'lorebook';
+    title = 'Save Lorebook File';
+    assertSavablePayload(request?.lorebook, 'lorebook');
+    defaultFileName = `${baseName}${jsonFileExtension}`;
+    payload = protection === 'plain'
+      ? request.lorebook
+      : (() => { throw new Error('Lorebook export supports plain JSON only.'); })();
+} else if (kind === 'session') {
     baseName = safeSessionBaseName(request?.name);
     expectedType = 'session';
     title = 'Save RP File';
@@ -6145,7 +6351,7 @@ ipcMain.handle('benchmarks:export-image', async (_event, request) => {
 handleWorkspace('session:save', async (_event, request) => {
   workspaceProtection.require(request);
   assertSavablePayload(request?.session, 'session');
-  const directory = filesDirectory();
+  const directory = savesDirectory();
   await fs.mkdir(directory, { recursive: true });
   const { baseName, fileName, filePath, previousFilePath } = await storedSaveTarget(directory, request.name, safeSessionBaseName, request, 'session');
   if (request.overwrite) {
@@ -6158,7 +6364,7 @@ handleWorkspace('session:save', async (_event, request) => {
       ? request.session
       : (() => { throw new Error('Choose Plain JSON or Password encrypted.'); })();
   try {
-    const contents = await storedPayloadContents(session, filePath);
+    const contents = await storedPayloadContents(session, filePath, true);
     if (request.overwrite) {
       await writeTextFileAtomically(filePath, contents);
     } else {
@@ -6324,6 +6530,54 @@ handleWorkspace('character:select', async () => {
   };
 });
 
+// Web / Mobile file picker upload endpoint (P1-1): stages an uploaded JSON file
+// into a managed web-uploads directory without overwriting existing user files,
+// approves its path for subsequent load/inspect calls, and returns the exact
+// metadata envelope expected by selectFile / selectCharacterFile / selectComfyWorkflow.
+handleWorkspace('file:upload-selected', async (_event, request = {}) => {
+  const rawName = typeof request.fileName === 'string' && request.fileName.trim()
+    ? path.basename(request.fileName.trim())
+    : 'uploaded.json';
+  const safeName = rawName.replace(/[^A-Za-z0-9._ -]+/g, '_').replace(/^\.+/, '') || 'uploaded.json';
+  const fileName = safeName.toLowerCase().endsWith('.json') ? safeName : `${safeName}.json`;
+  const contents = typeof request.contents === 'string' ? request.contents : '';
+  if (!contents.trim()) {
+    throw new Error('Uploaded file is empty.');
+  }
+  const value = JSON.parse(contents);
+  const uploadDir = path.join(localAccounts.root, 'web-uploads');
+  await fs.mkdir(uploadDir, { recursive: true });
+  const filePath = path.join(uploadDir, fileName);
+  await writeTextFileAtomically(filePath, `${JSON.stringify(value, null, 2)}\n`);
+
+  if (request.kind === 'comfy') {
+    const approvedPath = approveComfyWorkflowPath(filePath);
+    return {
+      canceled: false,
+      filePath: approvedPath,
+      fileName: path.basename(approvedPath),
+    };
+  }
+
+  const metadata = storedFileMetadata(value);
+  approveFilePath(filePath);
+  if (metadata.type === 'workflow' && metadata.protection === 'plain') {
+    approveWorkflowPath(filePath);
+  }
+  return {
+    canceled: false,
+    filePath,
+    fileName,
+    ...metadata,
+    name: await storedDisplayName(
+      fileName,
+      request.kind === 'characters' ? metadata.characterName : undefined,
+      undefined,
+      filePath,
+    ),
+  };
+});
+
 async function loadStoredFileRequest(request) {
   const fileName = validatedStoredFileName(request.fileName);
   const filePath = approveFilePath(path.join(storedFileDirectory(request.storage), fileName));
@@ -6375,7 +6629,7 @@ handleWorkspace('session:save-current', async (_event, request) => {
     : request.protection === 'plain'
       ? request.session
       : (() => { throw new Error('Choose Plain JSON or Password encrypted.'); })();
-  await writeTextFileAtomically(filePath, await storedPayloadContents(session, filePath));
+  await writeTextFileAtomically(filePath, await storedPayloadContents(session, filePath, true));
   await finishStoredSave(previousFilePath);
   approveFilePath(filePath);
   return { filePath, fileName: path.basename(filePath), name: await storedDisplayName(path.basename(filePath), undefined, undefined, filePath) };
@@ -6471,6 +6725,25 @@ ipcMain.handle('window:cleanup-complete-close', (event) => {
   window.close();
 });
 
+const { createWebServer } = require('./webServer.cjs');
+let webServerInstance = null;
+
+function getWebServer() {
+  if (!webServerInstance) {
+    webServerInstance = createWebServer({
+      registeredIpcHandlers,
+      userDataDir: app.getPath('userData'),
+      distDir: path.join(__dirname, '../dist'),
+    });
+  }
+  return webServerInstance;
+}
+
+ipcMain.handle('webserver:status', () => getWebServer().getStatus());
+ipcMain.handle('webserver:start', (_event, options) => getWebServer().start(options));
+ipcMain.handle('webserver:stop', () => getWebServer().stop());
+ipcMain.handle('webserver:save-config', (_event, config) => getWebServer().saveConfig(config));
+
 async function createWindow() {
   Menu.setApplicationMenu(null);
   const windowState = await loadWindowState();
@@ -6562,6 +6835,16 @@ async function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  try {
+    await ensureStoredFileFolders();
+  } catch (err) {
+    console.warn('[RPGraph Files] Unable to prepare the save and lorebook folders:', err);
+  }
+  try {
+    getWebServer();
+  } catch (err) {
+    console.warn('[RPGraph WebServer] Initialization error:', err);
+  }
   await createWindow();
 
   app.on('activate', () => {

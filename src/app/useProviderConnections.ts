@@ -1,7 +1,7 @@
 import { chatgptCapabilities, chatgptReasoningCapabilities, chatgptReasoningEffort } from '../../shared/chatgptCapabilities.cjs';
 import { isTextGenerationConnection } from '../llm/textProvider';
 import type { ImageGenerationReference } from '../images/references';
-import { generateApiImages, isImageGenerationConnection, supportsImageGenerationReferences } from '../images/providers';
+import { declaresImageGeneration, generateApiImages, isImageGenerationConnection, supportsImageGenerationReferences } from '../images/providers';
 import { localModelApi } from '../llm/localModelApi';
 import type { CompatibleModelInfo } from '../../shared/compatibleModels.cjs';
 import { normalizeReasoningEffort } from '../../shared/reasoning.cjs';
@@ -94,9 +94,9 @@ import type {
   VeniceModelInfo,
 } from '../types';
 import type { ModelTier } from '../llm/modelAssignments';
-import type { ImageAssistantModelState } from '../chat/imageGenerationAssistant';
+import type { ImageAssistantModelState, ImageGenerationSettings } from '../chat/imageGenerationAssistant';
 
-type AvailableComfyModels = {
+export type AvailableComfyModels = {
   checkpoints: string[];
   loras: string[];
   vae: string[];
@@ -424,6 +424,7 @@ export function useProviderConnections({
           comfyWorkflowSetupConfirmed: presetKind === 'comfyui' ? false : undefined,
           providerKind: presetKind === 'comfyui' ? undefined : preset.providerKind,
           vision: presetKind === 'comfyui' ? false : editingConnection.vision ?? false,
+          imageGeneration: presetKind === 'comfyui' ? false : editingConnection.imageGeneration ?? false,
         };
     // Provider presets reference a reusable account; changing type never signs it out.
     nextConnection.chatgptProfileId = preset.providerKind === 'chatgpt'
@@ -583,6 +584,7 @@ export function useProviderConnections({
         ? defaultConnection.reasoningEffort
         : validConnectionReasoningEffort(editingConnection.reasoningEffort),
       vision: kind === 'comfyui' ? false : editingConnection.vision ?? false,
+      imageGeneration: kind === 'comfyui' ? false : editingConnection.imageGeneration ?? false,
       temperature: kind === 'comfyui'
         ? undefined
         : editingConnection.temperature ?? defaultConnectionSampling.temperature,
@@ -2140,7 +2142,7 @@ export function useProviderConnections({
   async function generateImageAssistantImages(request: {
     providerId: string;
     prompt: string;
-    settings: { width: number; height: number; characterLora: string; aspectRatio?: string };
+    settings: ImageGenerationSettings;
     referenceImages?: ImageGenerationReference[];
   }) {
     const connection = connections.find(
@@ -2167,7 +2169,7 @@ export function useProviderConnections({
         updateProviderHealth(connection.id, comfySetupHealth(connection, message));
         throw new Error(message);
       }
-    } else if (health?.capabilities?.image !== true) {
+    } else if (!declaresImageGeneration(connection) && health?.capabilities?.image !== true) {
       throw new Error(`${connection.label} does not report image generation support for the selected model.`);
     }
 
@@ -2187,16 +2189,21 @@ export function useProviderConnections({
           height: validComfyDimension(request.settings.height, connection.comfyHeight ?? defaultComfyHeight),
           prompt: request.prompt.trim(),
           referenceImages: request.referenceImages?.map((image) => image.dataUrl),
-          checkpointName: connection.comfyCheckpointName ?? defaultComfyCheckpointName,
-          diffusionModelName: connection.comfyDiffusionModelName ?? defaultComfyDiffusionModelName,
-          vaeName: connection.comfyVaeName ?? defaultComfyVaeName,
-          textEncoderName: connection.comfyTextEncoderName ?? defaultComfyTextEncoderName,
-          steps: connection.comfySteps ?? defaultComfySteps,
-          cfg: connection.comfyCfg ?? defaultComfyCfg,
-          sampler: connection.comfySampler ?? defaultComfySampler,
-          scheduler: connection.comfyScheduler ?? defaultComfyScheduler,
+          // Per-image override first, then the connection's setting, then the
+          // built-in default. An absent override changes nothing.
+          checkpointName: request.settings.checkpointName
+            ?? connection.comfyCheckpointName ?? defaultComfyCheckpointName,
+          diffusionModelName: request.settings.diffusionModelName
+            ?? connection.comfyDiffusionModelName ?? defaultComfyDiffusionModelName,
+          vaeName: request.settings.vaeName ?? connection.comfyVaeName ?? defaultComfyVaeName,
+          textEncoderName: request.settings.textEncoderName
+            ?? connection.comfyTextEncoderName ?? defaultComfyTextEncoderName,
+          steps: request.settings.steps ?? connection.comfySteps ?? defaultComfySteps,
+          cfg: request.settings.cfg ?? connection.comfyCfg ?? defaultComfyCfg,
+          sampler: request.settings.sampler ?? connection.comfySampler ?? defaultComfySampler,
+          scheduler: request.settings.scheduler ?? connection.comfyScheduler ?? defaultComfyScheduler,
           loraSlots: characterComfyLoraSlots(
-            connection.comfyLoraSlots ?? defaultComfyLoraSlots,
+            request.settings.loraSlots ?? connection.comfyLoraSlots ?? defaultComfyLoraSlots,
             request.settings.characterLora,
           ),
           deleteOutputs: connection.comfyDeleteImageOutputs !== false,

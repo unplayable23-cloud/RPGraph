@@ -128,24 +128,34 @@ export function buildOutputSpeakerPromptPreview(
   return { prompt: parts.map((part) => part.text).join(''), parts };
 }
 
+function relaxedJsonCandidate(candidate: string): string {
+  return candidate
+    .replace(/([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)(\s*:)/g, '$1"$2"$3')
+    .replace(/,\s*([}\]])/g, '$1');
+}
+
 function parseJsonObject(text: string) {
   const stripped = stripStructuredResponse(text);
   const firstBrace = stripped.indexOf('{');
   const lastBrace = stripped.lastIndexOf('}');
+  const sliced = firstBrace >= 0 && lastBrace > firstBrace ? stripped.slice(firstBrace, lastBrace + 1) : '';
   const candidates = Array.from(new Set([
-    stripped,
-    firstBrace >= 0 && lastBrace > firstBrace ? stripped.slice(firstBrace, lastBrace + 1) : '',
+    stripped.startsWith('{') ? stripped : '',
+    // Ignore brace pairs with no colon (e.g. TOON `{quoteId,speakerId}` headers).
+    sliced.includes(':') ? sliced : '',
   ].filter(Boolean)));
   let lastError: unknown;
   for (const candidate of candidates) {
-    try {
-      const parsed = JSON.parse(candidate) as unknown;
-      if (!isRecord(parsed)) {
-        throw new Error('response is not an object');
+    for (const variant of [candidate, relaxedJsonCandidate(candidate)]) {
+      try {
+        const parsed = JSON.parse(variant) as unknown;
+        if (!isRecord(parsed)) {
+          throw new Error('response is not an object');
+        }
+        return parsed;
+      } catch (error) {
+        lastError = error;
       }
-      return parsed;
-    } catch (error) {
-      lastError = error;
     }
   }
   throw lastError instanceof Error ? lastError : new Error('The model did not return JSON.');
@@ -157,16 +167,18 @@ export function parseOutputSpeakerResponse(text: string, preferredFormat: Output
   const parsers = preferredFormat === 'json' || stripStructuredResponse(text).startsWith('{')
     ? [parseJsonObject, parseToonObject]
     : [parseToonObject, parseJsonObject];
-  let lastError: unknown;
+  let primaryError: unknown;
   for (const parse of parsers) {
     try {
       return parse(text);
     } catch (error) {
-      lastError = error;
+      if (primaryError === undefined) {
+        primaryError = error;
+      }
     }
   }
-  throw lastError instanceof Error
-    ? lastError
+  throw primaryError instanceof Error
+    ? primaryError
     : new Error('The model did not return a supported speaker analysis format.');
 }
 

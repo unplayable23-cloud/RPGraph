@@ -1,3 +1,4 @@
+import type { ComfyLoraSlot } from '../types';
 import { imageReferencePrompt, type ImageGenerationReference } from '../images/references';
 export type ImageGenerationAssistantMessage = {
   role: 'user' | 'assistant' | 'error' | 'reference';
@@ -19,6 +20,24 @@ export type ImageGenerationSettings = {
   height: number;
   characterLora: string;
   aspectRatio?: string;
+  /**
+   * Per-image ComfyUI overrides. Each is optional and falls back to the
+   * connection's own setting, so leaving one out keeps today's behaviour.
+   */
+  checkpointName?: string;
+  diffusionModelName?: string;
+  vaeName?: string;
+  textEncoderName?: string;
+  steps?: number;
+  cfg?: number;
+  sampler?: string;
+  scheduler?: string;
+  /**
+   * Replaces the connection's LoRA stack for this image. A slot named
+   * "Character LoRA" is still substituted with `characterLora` at generation
+   * time, exactly as the connection's own slots are.
+   */
+  loraSlots?: ComfyLoraSlot[];
 };
 
 type ImageGenerationCharacter = {

@@ -92,12 +92,27 @@ import {
   EnterBigScreenIcon,
   EventsIcon,
   ExitBigScreenIcon,
+  InventoryIcon,
+  LaptopIcon,
   PhoneIcon,
   RegenerateIcon,
   RunEventIcon,
   SwitchPlayerIcon,
   UndoTurnIcon,
+  WalletIcon,
 } from './components/BigScreenIcons';
+import { LaptopPanel } from './components/LaptopPanel';
+import { DeviceScreenWrap } from './components/DeviceDisplayOverlay';
+import { InventoryDialog } from './dialogs/InventoryDialog';
+import { PromptPresetsDialog } from './dialogs/PromptPresetsDialog';
+import { seedPresetFromWorkflowSlot } from './prompts/promptPresets';
+import { processTurnForInventory } from './devices/automaticTurnInventory';
+import {
+  applyDeviceTransition,
+  emptyCharacterDevices,
+  normalizeCharacterDevices,
+  type DeviceTransition,
+} from './devices/deviceInventory';
 import {
   autoplayMessageFormat,
   localActivityPromptSlot,
@@ -274,15 +289,34 @@ import {
   useNodesState,
 } from '@xyflow/react';
 import { StudioDialogs } from './dialogs/StudioDialogs';
+import { WebServerDialog, type WebServerStatusData } from './dialogs/WebServerDialog';
 import { ComfyGeneratedImageDialog } from './comfy/ComfyGeneratedImageDialog';
 import { isComfyVoiceConnection } from './comfy/connectionRole';
 import { useDialogueVoice } from './chat/useDialogueVoice';
 import { latestOutputTurnMessages } from './chat/dialogueVoiceSegments';
 import { WelcomeDialog } from './components/WelcomeDialog';
+import {
+  buildNpcPortraitPrompt,
+  detectTurnNpcCandidates,
+  normalizeCandidateName,
+  saveNpcCandidateWithOptionalPortrait,
+  type NpcCandidate,
+} from './characters/automaticTurnNpcCapture';
+import { normalizeGeneratedCharacterImage } from './characters/assistantMedia';
+import { imageGenerationCharacterContext } from './chat/imageGenerationAssistant';
+import type { ImageGenerationAssistantDialogProps } from './components/ImageGenerationAssistantDialog';
 import { npcPromotionCard } from './characters/promotion';
+import { NpcCaptureDialog } from './dialogs/NpcCaptureDialog';
 import { NpcLibraryDialog } from './components/NpcLibraryDialog';
 import { CharacterAssistantDialog } from './components/CharacterAssistantDialog';
 import { useNpcLibrary } from './characters/useNpcLibrary';
+import {
+  filterNpcLibrarySnapshotForSelection,
+  normalizeStorybookNpcSetSelection,
+  storybookNpcSetDisplayName,
+  storybookNpcSetKey,
+  type StorybookNpcSetSelection,
+} from './characters/npcLibrarySets';
 import { WorkflowCapabilityStrip } from './components/WorkflowCapabilityStrip';
 import {
   useEdgeRelevantNodes,
@@ -332,6 +366,12 @@ import {
   type RpStorybookCharacterImage,
   type RpStorybook,
 } from './nodes/rp-storybook/model';
+import { importLorebook, exportStWorldInfo } from './lorebook/importExport';
+import { buildStoryMemoryPrompt, defaultStoryMemoryState, normalizeStoryMemoryState, storyMemoryEventsText, storyMemoryPendingMessages } from './lorebook/storyMemory';
+import { storyMemoryPromptText } from './nodes/story-memory/execute';
+import { defaultCharacterMemoryState, memoryKeywords, normalizeCharacterMemoryState, type CharacterMemoryRecord } from './lorebook/characterMemory';
+import { normalizeLorebook } from './lorebook/model';
+import { lorebookInjectionSettings } from './nodes/lorebook/model';
 import {
   buildOutputSpeakerPromptPreview,
   outputSpeakerFormatInstructions,
@@ -399,9 +439,13 @@ import {
   createInitialNodes,
   formatChatHistory,
   formatLastMessageForContext,
+  llmPromptSwitchPromptAfters,
+  llmPromptSwitchPromptBefores,
+  llmPromptSwitchPromptTitles,
   persistentNodeData,
   validEstimatedTokenBytesPerToken,
 } from './workflow';
+import { randomId } from './utils/randomId';
 
 const currentStorybookFormatVersion = storybookFormatVersions.storybook;
 
@@ -710,6 +754,9 @@ function App() {
   useLayoutEffect(() => { markUiEvent('app.commit', { phase: 'layout' }); });
   useEffect(() => { markUiEvent('app.commit', { phase: 'effects' }); });
   const npcLibrary = useNpcLibrary();
+  const [npcCandidates, setNpcCandidates] = useState<NpcCandidate[]>([]);
+  const [npcCaptureBusy, setNpcCaptureBusy] = useState(false);
+  const [npcCaptureError, setNpcCaptureError] = useState<string | null>(null);
   const [characterRemoval, setCharacterRemoval] = useState<{ nodeId: string; characterId: string } | null>(null);
   const editedNpcSnapshotRef = useRef<import('./characters/npcParticipants').NpcParticipantSnapshots[string] | undefined>(undefined);
   const [characterAssistantEntry, setCharacterAssistantEntry] = useState<import('./characters/npcLibrary').NpcLibraryEntry | undefined>();
@@ -758,7 +805,15 @@ function App() {
     promptActionSettings,
     setPromptActionSettings,
     promptTextCustomPresets,
+    refusedNpcCandidates,
+    setRefusedNpcCandidates,
+    npcSetSelectionByStorybook,
+    setNpcSetSelectionByStorybook,
     setPromptTextCustomPresets,
+    promptPresets,
+    setPromptPresets,
+    activePromptPresetId,
+    setActivePromptPresetId,
     textEffects,
     setTextEffects,
     chatTextBrightness,
@@ -994,19 +1049,184 @@ function App() {
   const [characterDropdownOpen, setCharacterDropdownOpen] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const [showBenchmarks, setShowBenchmarks] = useState(false);
+  const [webServerStatus, setWebServerStatus] = useState<WebServerStatusData>({
+    running: false,
+    port: 3040,
+    host: '0.0.0.0',
+    autoStart: false,
+    ips: [],
+    url: '',
+    localUrl: '',
+  });
+  const [showWebServerDialog, setShowWebServerDialog] = useState(false);
+  const [showInventoryDialog, setShowInventoryDialog] = useState(false);
+  const [showPromptPresetsDialog, setShowPromptPresetsDialog] = useState(false);
+  const activePromptPreset = useMemo(
+    () => promptPresets.find((entry) => entry.id === activePromptPresetId),
+    [promptPresets, activePromptPresetId],
+  );
+  const [inventoryCharacterId, setInventoryCharacterId] = useState<string | null>(null);
+  const [inventoryInitialTab, setInventoryInitialTab] = useState<'inventory' | 'wallet'>('inventory');
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [mobileDockMoreOpen, setMobileDockMoreOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    if (typeof window.matchMedia === 'function') return window.matchMedia('(max-width: 900px)').matches;
+    return window.innerWidth <= 900;
+  });
+  const sidebarTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handleSidebarTouchStart = (e: React.TouchEvent) => {
+    const touch = e.touches[0];
+    if (touch) sidebarTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleSidebarTouchMove = (e: React.TouchEvent) => {
+    if (!sidebarTouchStartRef.current) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    const deltaX = touch.clientX - sidebarTouchStartRef.current.x;
+    const deltaY = touch.clientY - sidebarTouchStartRef.current.y;
+    if (deltaX < -45 && Math.abs(deltaX) > Math.abs(deltaY)) {
+      setMobileSidebarOpen(false);
+      sidebarTouchStartRef.current = null;
+    }
+  };
+
+  const handleSidebarTouchEnd = () => {
+    sidebarTouchStartRef.current = null;
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (typeof window.matchMedia === 'function') {
+      const mq = window.matchMedia('(max-width: 900px)');
+      const onChange = (event: MediaQueryListEvent) => {
+        setIsMobile(event.matches);
+        if (!event.matches) setMobileDockMoreOpen(false);
+      };
+      if (typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', onChange);
+        return () => mq.removeEventListener('change', onChange);
+      }
+      mq.addListener(onChange);
+      return () => mq.removeListener(onChange);
+    }
+    const handleResize = () => {
+      const next = window.innerWidth <= 900;
+      setIsMobile(next);
+      if (!next) setMobileDockMoreOpen(false);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileDockMoreOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileDockMoreOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileDockMoreOpen]);
+
+  useEffect(() => {
+    if (!mobileSidebarOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileSidebarOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileSidebarOpen]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.visualViewport) return;
+    const updateVisualViewport = () => {
+      const vv = window.visualViewport;
+      if (!vv) return;
+      const keyboardOffset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      document.documentElement.style.setProperty('--keyboard-offset', `${Math.round(keyboardOffset)}px`);
+      document.documentElement.style.setProperty('--visual-viewport-height', `${Math.round(vv.height)}px`);
+      // An on-screen keyboard leaves ~450px of height; the dock's second row
+      // would eat a quarter of it, so it steps aside while typing. The 120px
+      // threshold keeps Safari's collapsing toolbar from tripping this.
+      document.body.classList.toggle('keyboard-open', keyboardOffset > 120);
+    };
+    window.visualViewport.addEventListener('resize', updateVisualViewport);
+    window.visualViewport.addEventListener('scroll', updateVisualViewport);
+    updateVisualViewport();
+    return () => {
+      window.visualViewport?.removeEventListener('resize', updateVisualViewport);
+      window.visualViewport?.removeEventListener('scroll', updateVisualViewport);
+    };
+  }, []);
+
+  // The mobile dock wraps onto a second row when its controls cannot fit one,
+  // so the space the chat reserves for it has to follow its measured height
+  // rather than a fixed 72px, or the extra row covers the last messages.
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.body) return;
+    const root = document.documentElement;
+    let rail: Element | null = null;
+    const sizeObserver = new ResizeObserver(() => {
+      if (!rail) return;
+      // Only ever publish a real measurement. While the keyboard hides the
+      // dock, CSS overrides this to 0 on body.keyboard-open, which avoids
+      // depending on the observer firing again as the dock comes back.
+      const height = Math.round(rail.getBoundingClientRect().height);
+      if (height > 0) root.style.setProperty('--mobile-dock-height', `${height}px`);
+    });
+    const attach = () => {
+      const next = document.querySelector('.big-screen-rail');
+      if (next === rail) return;
+      if (rail) sizeObserver.unobserve(rail);
+      rail = next;
+      if (rail) sizeObserver.observe(rail);
+      else root.style.removeProperty('--mobile-dock-height');
+    };
+    attach();
+    const treeObserver = new MutationObserver(attach);
+    treeObserver.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      treeObserver.disconnect();
+      sizeObserver.disconnect();
+      root.style.removeProperty('--mobile-dock-height');
+    };
+  }, []);
+
+  // P1-3: Progressive fallback for browsers / iOS < 15.4 without CSS :has() support.
+  // Keeps body.modal-open synchronized whenever any .dialog-backdrop is mounted.
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.body) return;
+    const syncModalClass = () => {
+      const hasModal = Boolean(document.querySelector('.dialog-backdrop'));
+      document.body.classList.toggle('modal-open', hasModal);
+    };
+    syncModalClass();
+    const observer = new MutationObserver(syncModalClass);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      document.body.classList.remove('modal-open');
+    };
+  }, []);
   const [textDialogNodeId, setTextDialogNodeId] = useState<string | null>(null);
   const [textDialogView, setTextDialogView] =
-    useState<
-      | 'text'
-      | 'output-highlighting'
-      | 'character-stats-context'
-      | 'character-stats-response'
-      | 'character-stats-prompts'
-      | 'character-stats-chart'
-      | 'history-time-response'
-      | 'event-manager-response'
-      | 'event-manager-appointments'
-    >('text');
+      useState<
+        | 'text'
+        | 'output-highlighting'
+        | 'character-stats-context'
+        | 'character-stats-response'
+        | 'character-stats-prompts'
+        | 'character-stats-chart'
+        | 'history-time-response'
+        | 'event-manager-response'
+        | 'event-manager-appointments'
+        | 'lorebook-editor'
+        | 'lorebook-inspector'
+        | 'story-memory'
+        | 'character-memory'
+      >('text');
   const [jsonDialogNodeId, setJsonDialogNodeId] = useState<string | null>(null);
   const [storybookEditorNodeId, setStorybookEditorNodeId] = useState<string | null>(null);
   const [nodeAssistantNodeId, setNodeAssistantNodeId] = useState<string | null>(null);
@@ -1033,7 +1253,47 @@ function App() {
   const [activeStorybookProtection, setActiveStorybookProtection] = useState<'plain' | 'encrypted'>('plain');
   const [flowInstance, setFlowInstance] = useState<ReactFlowInstance<WorkflowNode> | null>(null);
   const flowInstanceRef = useRef<ReactFlowInstance<WorkflowNode> | null>(null);
-  const npcParticipants = useNpcParticipants(nodesRef, npcLibrary.snapshot, setNodes);
+  const activeStorybookFileNamesForSets = useMemo(
+    () =>
+      [
+        ...new Set(
+          nodes
+            .filter(isStorybookSourceNode)
+            .flatMap((node) => (node.data.storybookFileName ? [node.data.storybookFileName] : [])),
+        ),
+      ].sort(),
+    [nodes],
+  );
+  const activeNpcSetKey = useMemo(
+    () => storybookNpcSetKey(activeStorybookFileNamesForSets, nodes),
+    [activeStorybookFileNamesForSets, nodes],
+  );
+  const activeNpcSetLabel = useMemo(
+    () => storybookNpcSetDisplayName(activeStorybookFileNamesForSets, nodes),
+    [activeStorybookFileNamesForSets, nodes],
+  );
+  const activeNpcSetSelection = useMemo(
+    () =>
+      normalizeStorybookNpcSetSelection(
+        npcSetSelectionByStorybook[activeNpcSetKey],
+        npcLibrary.snapshot?.sets,
+      ),
+    [npcSetSelectionByStorybook, activeNpcSetKey, npcLibrary.snapshot?.sets],
+  );
+  const updateActiveNpcSetSelection = useCallback(
+    (next: StorybookNpcSetSelection) => {
+      setNpcSetSelectionByStorybook((current) => ({
+        ...current,
+        [activeNpcSetKey]: next,
+      }));
+    },
+    [activeNpcSetKey, setNpcSetSelectionByStorybook],
+  );
+  const scopedNpcLibrarySnapshot = useMemo(
+    () => filterNpcLibrarySnapshotForSelection(npcLibrary.snapshot, activeNpcSetSelection),
+    [npcLibrary.snapshot, activeNpcSetSelection],
+  );
+  const npcParticipants = useNpcParticipants(nodesRef, scopedNpcLibrarySnapshot, setNodes);
   // External sources are selected per active Storybook; prepared, RP-pinned entries come from the participants runtime.
   const effectiveNpcLibrary = npcParticipants.library();
   const activeStorybookFileNamesKey = npcParticipants.activeStorybookFileNames().join('\u0000');
@@ -1131,6 +1391,8 @@ function App() {
     chatPanelView,
     selectChatPanelView,
     selectPhonePanelView,
+    laptopAvailable,
+    selectLaptopPanelView,
     phoneAvailable,
     cyclePhoneNotificationOwner,
     setSelectedCharacterId,
@@ -1194,6 +1456,8 @@ function App() {
     accountLinkContext,
     phoneNotesByCharacter,
     setPhoneNotesByCharacter,
+    devicesByCharacter,
+    setDevicesByCharacter,
     chatGpdChatsByCharacter,
     setChatGpdChatsByCharacter,
     toggleSocialLike,
@@ -1338,7 +1602,7 @@ function App() {
   });
   const pendingViewport = useRef<WorkflowFile['viewport']>(undefined);
   const pendingFitView = useRef(false);
-  const uniqueId = () => crypto.randomUUID();
+  const uniqueId = () => randomId();
   const {
     systemLog,
     systemLogCounts,
@@ -1352,6 +1616,29 @@ function App() {
   } = useSystemLog();
   useEffect(() => {
     notifySystemRef.current = notifySystem;
+  }, [notifySystem]);
+
+  useEffect(() => {
+    void window.rpgraph?.webServer?.getStatus?.().then((status) => {
+      if (status) setWebServerStatus(status);
+    });
+  }, []);
+
+  const handleStartWebServer = useCallback(async (port: number) => {
+    const status = await window.rpgraph?.webServer?.start?.({ port, host: '0.0.0.0' });
+    if (status) {
+      setWebServerStatus(status);
+      notifySystem('info', `Web server online: ${status.url}`);
+    }
+  }, [notifySystem]);
+
+  const handleStopWebServer = useCallback(async () => {
+    await window.rpgraph?.webServer?.stop?.();
+    const status = await window.rpgraph?.webServer?.getStatus?.();
+    if (status) {
+      setWebServerStatus(status);
+      notifySystem('info', 'Web server stopped.');
+    }
   }, [notifySystem]);
   markUiEvent('app.render', { phase: 'chatRuntimeEnd' });
   const activeCharacterNameDiagnostics = npcParticipants.registry().diagnostics.filter((diagnostic) =>
@@ -1738,6 +2025,7 @@ function App() {
     unlockOpenFilePath,
     unlockStoredFile,
     saveCurrentSession,
+    saveSessionAsNewSlot,
     openStartDialogAtStartup,
     restoreDefaultFiles,
     resetWorkflow,
@@ -1912,12 +2200,29 @@ function App() {
       const library = await window.rpgraph.reloadNpcLibrary();
       const destination = npcSaveDestination(library.entries, character.id,
         getAccountPassword() ? defaultCharacterExportDestination : 'npc-characters');
-      const matches = library.entries.filter((entry) => entry.tier === (destination === 'account-npc-characters' ? 'account' : 'user') && entry.character.id === character.id);
+      const targetSetId = activeNpcSetSelection.saveTargetSetId;
+      const matches = library.entries.filter((entry) =>
+        entry.tier === (destination === 'account-npc-characters' ? 'account' : 'user') &&
+        entry.character.id === character.id &&
+        (destination !== 'npc-characters' || (entry.setId ?? 'default') === targetSetId),
+      );
       if (matches.length > 1) throw new Error('Multiple local NPC files use this identity. Resolve the duplicate files first.');
       if (matches.length && !overwrite) throw new Error('A local NPC with this identity now exists. Reopen Remove to review the overwrite option.');
-      const name = matches[0]?.fileName.replace(/\.json$/i, '') ?? character.name;
+      const name = (matches[0]?.fileName.split('/').pop() ?? matches[0]?.fileName)?.replace(/\.json$/i, '') ?? character.name;
       const password = getAccountPassword() || workspacePasswordRef.current;
-      const result = await window.rpgraph.saveCharacter(name, createCharacterContainer(character, true), password ? 'encrypted' : 'plain', password, !!matches.length && overwrite, destination);
+      const npcSetArg =
+        destination === 'npc-characters' && targetSetId && targetSetId !== 'default'
+          ? ([targetSetId] as const)
+          : [];
+      const result = await window.rpgraph.saveCharacter(
+        name,
+        createCharacterContainer(character, true),
+        password ? 'encrypted' : 'plain',
+        password,
+        !!matches.length && overwrite,
+        destination,
+        ...npcSetArg,
+      );
       if (result.conflict) throw new Error('A different NPC file already uses this filename. Save through Export Character with a unique filename first.');
       await npcLibrary.reload();
     },
@@ -2356,13 +2661,14 @@ function App() {
     // A small window only narrows the shown widths; the saved widths return
     // as soon as the window is large enough again.
     function fitBigScreenPanel() {
+      if (isMobile) return;
       setBigScreenWidth(clampBigScreenWidth(storedBigScreenPanelWidth, minBigScreenPanelWidth));
       setBigScreenPhoneWidth(clampBigScreenWidth(storedBigScreenPhoneWidth, minBigScreenPhoneWidth));
     }
     queueMicrotask(fitBigScreenPanel);
     window.addEventListener('resize', fitBigScreenPanel);
     return () => window.removeEventListener('resize', fitBigScreenPanel);
-  }, [settingsLoadComplete, storedBigScreenPanelWidth, storedBigScreenPhoneWidth]);
+  }, [isMobile, settingsLoadComplete, storedBigScreenPanelWidth, storedBigScreenPhoneWidth]);
 
   useEffect(() => {
     if (settingsLoadComplete) {
@@ -2392,6 +2698,7 @@ function App() {
 
     function stopResize() {
       setIsPhoneResizing(false);
+      if (isMobile) return;
       setStoredChatPhoneWidth(chatPhoneWidthRef.current);
     }
 
@@ -2408,7 +2715,7 @@ function App() {
       window.removeEventListener('pointercancel', stopResize);
       window.removeEventListener('blur', stopResize);
     };
-  }, [isPhoneResizing, setStoredChatPhoneWidth]);
+  }, [isMobile, isPhoneResizing, setStoredChatPhoneWidth]);
 
   useEffect(() => {
     if (!isResizing) {
@@ -2438,6 +2745,7 @@ function App() {
 
     function stopResize() {
       setIsResizing(false);
+      if (isMobile) return;
       if (bigScreenTablet) {
         setStoredBigScreenPhoneWidth(bigScreenPhoneWidthRef.current);
       } else if (bigScreenMode) {
@@ -2470,6 +2778,7 @@ function App() {
   }, [
     bigScreenMode,
     bigScreenTablet,
+    isMobile,
     isResizing,
     setStoredBigScreenPanelWidth,
     setStoredBigScreenPhoneWidth,
@@ -3085,6 +3394,362 @@ function App() {
     }
   }
 
+  // ---- Story Memory actions ----
+
+  const setStoryMemoryText = useCallback((nodeId: string, text: string) => {
+    const node = nodesRef.current.find((entry) => entry.id === nodeId);
+    const state = normalizeStoryMemoryState(node?.data.storyMemoryState);
+    const merged: typeof state = { ...state, summaryText: text, updateMode: 'manual' };
+    updateRuntimeNode(nodeId, {
+      storyMemoryState: merged,
+      storyMemoryStatus: text.trim() ? 'Summary edited manually — auto-updates paused' : 'Summary cleared manually — auto-updates paused',
+    });
+    setNodes((currentNodes) => currentNodes.map((entry) =>
+      entry.id === nodeId ? { ...entry, data: { ...entry.data, storyMemoryState: merged } } : entry));
+  }, [updateRuntimeNode, setNodes]);
+
+  const setStoryMemoryUpdateMode = useCallback((nodeId: string, mode: 'auto' | 'manual') => {
+    const node = nodesRef.current.find((entry) => entry.id === nodeId);
+    const state = normalizeStoryMemoryState(node?.data.storyMemoryState);
+    const merged: typeof state = { ...state, updateMode: mode };
+    updateRuntimeNode(nodeId, {
+      storyMemoryState: merged,
+      storyMemoryStatus: mode === 'manual' ? 'Auto-updates paused (manual mode)' : 'Auto-updates active',
+    });
+    setNodes((currentNodes) => currentNodes.map((entry) =>
+      entry.id === nodeId ? { ...entry, data: { ...entry.data, storyMemoryState: merged } } : entry));
+  }, [updateRuntimeNode, setNodes]);
+
+  const resetStoryMemory = useCallback(async (nodeId: string) => {
+    updateRuntimeNode(nodeId, {
+      storyMemoryState: defaultStoryMemoryState,
+      storyMemoryStatus: 'Memory reset — the conversation is untouched',
+    });
+    setNodes((currentNodes) => currentNodes.map((entry) =>
+      entry.id === nodeId ? { ...entry, data: { ...entry.data, storyMemoryState: defaultStoryMemoryState } } : entry));
+  }, [updateRuntimeNode, setNodes]);
+
+  // ---- Character Memory actions ----
+
+  const removeCharacterMemory = useCallback((nodeId: string, characterId: string, memoryId: string) => {
+    const node = nodesRef.current.find((entry) => entry.id === nodeId);
+    const state = normalizeCharacterMemoryState(node?.data.characterMemoryState);
+    const list = state.memories[characterId]?.filter((memory) => memory.id !== memoryId) ?? [];
+    const merged = { memories: { ...state.memories, [characterId]: list } };
+    updateRuntimeNode(nodeId, {
+      characterMemoryState: merged,
+      characterMemoryStatus: `Deleted memory ${memoryId}`,
+    });
+    setNodes((currentNodes) => currentNodes.map((entry) =>
+      entry.id === nodeId ? { ...entry, data: { ...entry.data, characterMemoryState: merged } } : entry));
+  }, [updateRuntimeNode, setNodes]);
+
+  const addCharacterMemory = useCallback((nodeId: string, characterId: string, text: string) => {
+    const node = nodesRef.current.find((entry) => entry.id === nodeId);
+    const state = normalizeCharacterMemoryState(node?.data.characterMemoryState);
+    const character = storyCharactersFromNodes(nodesRef.current)
+      .find((entry) => entry.id === characterId);
+    const memory: CharacterMemoryRecord = {
+      id: `memory-${Math.random().toString(36).slice(2, 10)}`,
+      characterId,
+      characterName: character?.name ?? character?.label ?? characterId,
+      text,
+      createdAt: new Date().toISOString(),
+      sourceMessageId: 0,
+      origin: 'user',
+      keywords: memoryKeywords(text),
+    };
+    const merged = { memories: { ...state.memories, [characterId]: [...(state.memories[characterId] ?? []), memory] } };
+    updateRuntimeNode(nodeId, {
+      characterMemoryState: merged,
+      characterMemoryStatus: `Added user memory to ${memory.characterName}`,
+    });
+    setNodes((currentNodes) => currentNodes.map((entry) =>
+      entry.id === nodeId ? { ...entry, data: { ...entry.data, characterMemoryState: merged } } : entry));
+  }, [updateRuntimeNode, setNodes]);
+
+  const resetCharacterMemory = useCallback(async (nodeId: string, characterId: string | null) => {
+    const node = nodesRef.current.find((entry) => entry.id === nodeId);
+    const state = normalizeCharacterMemoryState(node?.data.characterMemoryState);
+    const merged = characterId === null
+      ? defaultCharacterMemoryState
+      : (() => {
+          const memories = { ...state.memories };
+          delete memories[characterId];
+          return { memories };
+        })();
+    updateRuntimeNode(nodeId, {
+      characterMemoryState: merged,
+      characterMemoryStatus: characterId === null ? 'All character memories reset' : `Reset memories for ${characterId}`,
+    });
+    setNodes((currentNodes) => currentNodes.map((entry) =>
+      entry.id === nodeId ? { ...entry, data: { ...entry.data, characterMemoryState: merged } } : entry));
+  }, [updateRuntimeNode, setNodes]);
+
+    const refreshStoryMemory = useCallback(async (nodeId: string) => {
+    const node = nodesRef.current.find((entry) => entry.id === nodeId);
+    if (!node || node.data.nodeType !== 'story-memory' || !node.data.connectionId) {
+      return;
+    }
+    const state = normalizeStoryMemoryState(node.data.storyMemoryState);
+    const pending = storyMemoryPendingMessages(messagesRef.current, state.lastCoveredMessageId);
+    if (pending.length === 0) {
+      updateRuntimeNode(nodeId, { storyMemoryStatus: 'Nothing new to summarize yet' });
+      return;
+    }
+    updateRuntimeNode(nodeId, { storyMemoryStatus: `Updating story memory (${pending.length} new message(s)) ...` });
+    try {
+      const result = await nodeLlm.complete({
+        connectionId: node.data.connectionId,
+        nodeId,
+        label: 'Story Memory Update',
+        prompt: buildStoryMemoryPrompt({
+          existingSummary: state.summaryText,
+          newEvents: storyMemoryEventsText(pending),
+          promptText: storyMemoryPromptText(node),
+        }),
+        fastTask: true,
+      });
+      const nextSummary = result.text.trim();
+      if (!nextSummary) {
+        updateRuntimeNode(nodeId, { storyMemoryStatus: 'Memory update failed — no summary returned' });
+        return;
+      }
+      const merged = {
+        summaryText: nextSummary,
+        lastCoveredMessageId: Math.max(...pending.map((message) => message.id), state.lastCoveredMessageId),
+        lastUpdatedTurn: pending[pending.length - 1]?.turnNumber ?? state.lastUpdatedTurn,
+        lastUpdatedAt: new Date().toISOString(),
+        updateMode: state.updateMode,
+      };
+      updateRuntimeNode(nodeId, {
+        storyMemoryState: merged,
+        storyMemoryStatus: `Memory updated: ${pending.length} new message(s) folded in`,
+      });
+      setNodes((currentNodes) => currentNodes.map((entry) =>
+        entry.id === nodeId ? { ...entry, data: { ...entry.data, storyMemoryState: merged } } : entry));
+    } catch {
+      updateRuntimeNode(nodeId, { storyMemoryStatus: 'Memory update failed — connection error' });
+    }
+  }, [updateRuntimeNode, setNodes, nodeLlm, messagesRef]);
+
+  const storyMemoryActions = useMemo(() => ({
+    setStoryMemoryText,
+    setStoryMemoryUpdateMode,
+    refreshStoryMemory,
+    resetStoryMemory,
+  }), [setStoryMemoryText, setStoryMemoryUpdateMode, refreshStoryMemory, resetStoryMemory]);
+
+  const characterMemoryActions = useMemo(() => ({
+    removeCharacterMemory,
+    addCharacterMemory,
+    resetCharacterMemory,
+  }), [removeCharacterMemory, addCharacterMemory, resetCharacterMemory]);
+
+  // ---- Lorebook actions (Phase 1: story-scoped lorebook files) ----
+  const lorebookFileLoader = useCallback(async (fileName: string): Promise<string | null> => {
+    try {
+      const result = await window.rpgraph?.loadFile?.(fileName, '', 'lorebooks');
+      const value = result?.value;
+      return value && typeof value === 'object' ? JSON.stringify(value) : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const setLorebookFileNamesForNode = useCallback((nodeId: string, fileNames: string[]) => {
+    updateRuntimeNode(nodeId, { lorebookFileNames: fileNames });
+    setNodes((currentNodes) => currentNodes.map((node) =>
+      node.id === nodeId ? { ...node, data: { ...node.data, lorebookFileNames: fileNames } } : node));
+  }, [updateRuntimeNode, setNodes]);
+
+  const setLorebookGlobalFileNamesForNode = useCallback((nodeId: string, fileNames: string[]) => {
+    updateRuntimeNode(nodeId, { lorebookGlobalFileNames: fileNames });
+    setNodes((currentNodes) => currentNodes.map((node) =>
+      node.id === nodeId ? { ...node, data: { ...node.data, lorebookGlobalFileNames: fileNames } } : node));
+  }, [updateRuntimeNode, setNodes]);
+
+  const setLorebookInjectionSettingsForNode = useCallback((nodeId: string, settings: {
+    sectionLabel?: string;
+    includeBeforeContext?: boolean;
+    includeAfterContext?: boolean;
+  }) => {
+    const node = nodesRef.current.find((entry) => entry.id === nodeId);
+    const merged = { ...lorebookInjectionSettings(node?.data.lorebookInjectionSettings), ...settings };
+    updateRuntimeNode(nodeId, { lorebookInjectionSettings: merged });
+    setNodes((currentNodes) => currentNodes.map((entry) =>
+    entry.id === nodeId ? { ...entry, data: { ...entry.data, lorebookInjectionSettings: merged } } : entry));
+    }, [updateRuntimeNode, setNodes]);
+
+  const importLorebookFileForNode = useCallback(async (): Promise<string | null> => {
+    try {
+      const file = await window.rpgraph?.loadJsonFile?.({ title: 'Import Lorebook JSON' });
+      if (!file || file.canceled || !file.contents) {
+        return null;
+      }
+      const parsed = JSON.parse(file.contents) as unknown;
+      const { lorebook, warnings } = importLorebook(parsed, file.fileName ?? 'imported-lorebook');
+      if (warnings.length > 0) {
+        notifySystem('info', `Lorebook imported with ${warnings.length} compatibility note(s): ${warnings[0].message}`);
+      }
+      const save = await window.rpgraph?.saveLorebook?.(lorebook.name || (file.fileName ?? 'imported-lorebook'), lorebook, 'plain', '', false);
+      if (!save || save.conflict) {
+        notifySystem('warning', save?.conflict
+          ? `A lorebook named "${save.fileName}" already exists.`
+          : 'The lorebook could not be saved.');
+        return save?.fileName ?? null;
+      }
+      notifySystem('info', `Lorebook saved as ${save.fileName}`);
+      return save.fileName;
+    } catch (error) {
+      notifySystem('error', `Lorebook import failed: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  }, [notifySystem]);
+
+  const importLorebookFileGlobalForNode = useCallback(async (nodeId: string): Promise<string | null> => {
+    const fileName = await importLorebookFileForNode();
+    if (fileName) {
+      const node = nodesRef.current.find((entry) => entry.id === nodeId);
+      if (node && node.data.nodeType === 'lorebook') {
+        const current = Array.isArray(node.data.lorebookGlobalFileNames) ? node.data.lorebookGlobalFileNames : [];
+        if (!current.includes(fileName)) {
+          setLorebookGlobalFileNamesForNode(node.id, [...current, fileName]);
+          notifySystem('info', `Lorebook "${fileName}" connected as global (workflow scope).`);
+        }
+      }
+    }
+    return fileName;
+  }, [importLorebookFileForNode, notifySystem, setLorebookGlobalFileNamesForNode]);
+
+  const exportLorebookFileFromNode = useCallback(async (fileName: string): Promise<string | null> => {
+    try {
+      const text = await lorebookFileLoader(fileName);
+      if (text === null) {
+        return 'The lorebook file could not be loaded.';
+      }
+      const lorebook = normalizeLorebook(JSON.parse(text));
+      const exported = exportStWorldInfo(lorebook);
+      const result = await window.rpgraph?.saveRpgraphFileToPath?.({
+        kind: 'lorebook',
+        name: `${lorebook.name || fileName.replace(/\.json$/i, '')} (ST World Info)`,
+        lorebook: exported,
+        protection: 'plain',
+        password: '',
+      });
+      if (result?.canceled) {
+        return null;
+      }
+      notifySystem('info', 'Lorebook exported as SillyTavern World Info JSON.');
+      return null;
+    } catch (error) {
+      return `Lorebook export failed: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  }, [lorebookFileLoader, notifySystem]);
+
+  const saveLorebookTextForNode = useCallback(async (fileName: string, text: string): Promise<string | null> => {
+    try {
+      const lorebook = normalizeLorebook(JSON.parse(text));
+      const save = await window.rpgraph?.saveLorebook?.(fileName, lorebook, 'plain', '', true);
+      if (!save || save.conflict) {
+        return save?.conflict ? 'A file with this name already exists.' : 'The lorebook could not be saved.';
+      }
+      return null;
+    } catch (error) {
+      return `Save failed: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  }, []);
+
+  const listLorebookFilesForEditor = useCallback(async () => {
+    const files = await window.rpgraph?.listFiles?.() ?? [];
+    return files
+      .filter((file) => file.type === 'lorebook')
+      .map((file) => ({
+        fileName: file.fileName,
+        name: file.name,
+      }));
+  }, []);
+
+  const deleteLorebookFileForEditor = useCallback(async (fileName: string): Promise<string | null> => {
+    try {
+      if (!window.rpgraph?.deleteFile) {
+        return 'Deleting lorebook files is unavailable in this session.';
+      }
+      await window.rpgraph.deleteFile(fileName, 'lorebooks');
+      notifySystem('info', `Deleted lorebook file "${fileName}".`);
+      return null;
+    } catch (error) {
+      return `Delete failed: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  }, [notifySystem]);
+
+  const lorebookEditorActions = useMemo(() => ({
+    loadLorebookText: lorebookFileLoader,
+    saveLorebookText: saveLorebookTextForNode,
+    listLorebookFiles: listLorebookFilesForEditor,
+    deleteLorebookFile: deleteLorebookFileForEditor,
+    setLorebookFileNames: setLorebookFileNamesForNode,
+    setLorebookGlobalFileNames: setLorebookGlobalFileNamesForNode,
+    setLorebookInjectionSettings: setLorebookInjectionSettingsForNode,
+    importLorebookFile: importLorebookFileForNode,
+    importLorebookFileGlobal: (nodeId: string) => importLorebookFileGlobalForNode(nodeId),
+    exportLorebookFile: exportLorebookFileFromNode,
+  }), [
+    lorebookFileLoader,
+    saveLorebookTextForNode,
+    listLorebookFilesForEditor,
+    deleteLorebookFileForEditor,
+    setLorebookFileNamesForNode,
+    setLorebookGlobalFileNamesForNode,
+    setLorebookInjectionSettingsForNode,
+    importLorebookFileForNode,
+    importLorebookFileGlobalForNode,
+    exportLorebookFileFromNode,
+  ]);
+
+  const openLorebookPickerForNode = useCallback(async (nodeId: string) => {
+    setTextDialogView('lorebook-editor');
+    setTextDialogNodeId(nodeId);
+  }, []);
+
+  // Devices & inventory: validated per-character transitions, persisted in the RP save.
+  const viewedCharacterDevices = useMemo(() => {
+    const current = viewedPhoneCharacter ? devicesByCharacter[viewedPhoneCharacter.id] : undefined;
+    return current ? normalizeCharacterDevices(current) : emptyCharacterDevices();
+  }, [devicesByCharacter, viewedPhoneCharacter]);
+
+  function transitionDevices(characterId: string, action: DeviceTransition): string | null {
+    if (!characterId) {
+      notifySystem('warning', 'Select a character first.');
+      return 'Select a character first.';
+    }
+    const current = devicesByCharacter[characterId];
+    const dev = current ? normalizeCharacterDevices(current) : emptyCharacterDevices();
+    const result = applyDeviceTransition(dev, action);
+    if (result.error) {
+      notifySystem('warning', result.error);
+      return result.error;
+    }
+    setDevicesByCharacter((prev) => ({ ...prev, [characterId]: result.state }));
+    return null;
+  }
+
+  function openInventoryForViewedCharacter(tab: 'inventory' | 'wallet' = 'inventory') {
+    const id = viewedPhoneCharacter?.id ?? playerCharacters[0]?.id ?? '';
+    if (!id) {
+      notifySystem('warning', 'No character available for inventory.');
+      return;
+    }
+    setInventoryCharacterId(id);
+    setInventoryInitialTab(tab);
+    setShowInventoryDialog(true);
+  }
+
+  const inventoryCharacter =
+    playerCharacters.find((character) => character.id === inventoryCharacterId) ??
+    viewedPhoneCharacter ??
+    playerCharacters[0];
+
   function currentSessionState(name: string): SessionV2CurrentStateInput {
     const openingMessages = messages.filter((message) => message.isOpening);
     return {
@@ -3112,6 +3777,7 @@ function App() {
       recentlyUsedEmojis,
       phoneNotesByCharacter,
       chatGpdChatsByCharacter,
+      devicesByCharacter,
     };
   }
 
@@ -3136,6 +3802,14 @@ function App() {
     session.metadata.storybookFileNames = Object.fromEntries(nodesRef.current
       .filter((node) => isStorybookSourceNode(node) && node.data.storybookFileName)
       .map((node) => [node.id, node.data.storybookFileName as string]));
+    session.metadata.lorebookFileNames = Object.fromEntries(nodesRef.current
+      .filter((node) => node.data.kind === undefined && node.data.nodeType === 'lorebook'
+        && Array.isArray(node.data.lorebookFileNames) && node.data.lorebookFileNames.length > 0)
+      .map((node) => [node.id, [...node.data.lorebookFileNames!] as string[]]));
+    session.metadata.lorebookGlobalFileNames = Object.fromEntries(nodesRef.current
+      .filter((node) => node.data.kind === undefined && node.data.nodeType === 'lorebook'
+        && Array.isArray(node.data.lorebookGlobalFileNames) && node.data.lorebookGlobalFileNames.length > 0)
+      .map((node) => [node.id, [...node.data.lorebookGlobalFileNames!] as string[]]));
     return session;
   }
 
@@ -3209,6 +3883,7 @@ function App() {
     setRecentlyUsedEmojis([]);
     setRecentChatCharacterIds([]);
     setPhoneNotesByCharacter({});
+    setDevicesByCharacter({});
     setChatGpdChatsByCharacter({});
     resetSystemLog();
     setActiveSessionFileName(null);
@@ -3335,9 +4010,23 @@ function App() {
     const hydratedWorkflow = prepareLoadedWorkflow(workflowV2ToWorkflowFile(session.workflow), false);
     hydratedWorkflow.nodes = hydratedWorkflow.nodes.map((node) => {
       const storybookFileName = session.metadata.storybookFileNames?.[node.id];
-      return isStorybookSourceNode(node) && storybookFileName
-        ? { ...node, data: { ...node.data, storybookFileName } }
-        : node;
+      const lorebookFileNames = session.metadata.lorebookFileNames?.[node.id];
+      const globalLorebookFileNames = session.metadata.lorebookGlobalFileNames?.[node.id];
+      if (isStorybookSourceNode(node) && storybookFileName) {
+        return { ...node, data: { ...node.data, storybookFileName } };
+      }
+      if (node.data.kind === undefined && node.data.nodeType === 'lorebook'
+        && (lorebookFileNames || globalLorebookFileNames)) {
+        return {
+          ...node,
+          data: {
+            ...node.data,
+            ...(lorebookFileNames ? { lorebookFileNames: [...lorebookFileNames] } : {}),
+            ...(globalLorebookFileNames ? { lorebookGlobalFileNames: [...globalLorebookFileNames] } : {}),
+          },
+        };
+      }
+      return node;
     });
     const sessionState = appStateFromSessionV2(session);
     const canonicalAppointments = normalizedEventAppointments(
@@ -3409,6 +4098,7 @@ function App() {
     setPhoneDividerAfterByConversation(loadedReadState.phoneDividerAfterByConversation);
     setRecentlyUsedEmojis(sessionState.recentlyUsedEmojis ?? []);
     setPhoneNotesByCharacter(sessionState.phoneNotesByCharacter);
+    setDevicesByCharacter(sessionState.devicesByCharacter);
     setChatGpdChatsByCharacter(sessionState.chatGpdChatsByCharacter);
     setRecentChatCharacterIds([]);
     setOpenedPhoneConversationKey('');
@@ -3664,6 +4354,7 @@ function App() {
     nodeLlm,
     activeTokenEstimateBytesPerToken,
     promptActionSettings,
+    activePromptPreset,
     workflowSettingsValuesForGraph,
     setWorkflowVariablesFromCommands,
     rpDateTimeFormat,
@@ -3673,6 +4364,18 @@ function App() {
     setTextDialogNodeId,
     setJsonDialogNodeId,
     setOutputFormatHelpKind,
+    showStoryMemory: (nodeId: string) => {
+      setTextDialogView('story-memory');
+      setTextDialogNodeId(nodeId);
+    },
+    refreshStoryMemory,
+    resetStoryMemory,
+    setStoryMemoryText,
+    showCharacterMemory: (nodeId: string) => {
+      setTextDialogView('character-memory');
+      setTextDialogNodeId(nodeId);
+    },
+    resetCharacterMemory: (nodeId: string) => resetCharacterMemory(nodeId, null),
     openStorybookCreator,
     openStorybookEditor: (nodeId) => {
       if (ensureCurrentStorybook(nodeId)) setStorybookEditorNodeId(nodeId);
@@ -3685,6 +4388,15 @@ function App() {
       return true;
     },
     importSillyTavernCharacter,
+    openLorebookPicker: openLorebookPickerForNode,
+    openLorebookEditor: (nodeId) => {
+      setTextDialogView('lorebook-editor');
+      setTextDialogNodeId(nodeId);
+    },
+    showLorebookInspector: (nodeId) => {
+      setTextDialogView('lorebook-inspector');
+      setTextDialogNodeId(nodeId);
+    },
   });
 
   function stringValue(value: unknown) {
@@ -4370,7 +5082,7 @@ function App() {
     const messageShouldBeMarkedSeen = [conversationKey, ...phoneConversationKeyTwins(conversationKey, phoneView.owner)]
       .some((key) => phoneMessageShouldBeMarkedSeen(
         role,
-        phoneView.phoneScreen === 'whatsup' ? phoneView.chatPanelView : 'chat',
+        phoneView.phoneScreen === 'whatsup' && phoneView.chatPanelView !== 'laptop' ? phoneView.chatPanelView : 'chat',
         key,
         phoneView.openedPhoneConversationKey,
         phoneView.selectedConversationKey,
@@ -4498,9 +5210,71 @@ function App() {
     commitDeletedPhoneNotes: (notes) => {
       setPhoneNotesByCharacter((current) => deletePhoneNotesForTurn(current, notes));
     },
+    devicesByCharacter,
+    commitTurnInventory: (turnId, outputText, inputText, characterId) => {
+      const targetId = characterId || viewedPhoneCharacter?.id || playerCharacters[0]?.id;
+      if (!targetId || !outputText) return;
+      const targetCharacter = playerCharacters.find((c) => c.id === targetId) || viewedPhoneCharacter;
+      const characterName = targetCharacter?.name || 'Character';
+
+      void (async () => {
+        try {
+          const currentDev = devicesByCharacter[targetId]
+            ? normalizeCharacterDevices(devicesByCharacter[targetId])
+            : emptyCharacterDevices();
+
+          const updatedDev = await processTurnForInventory({
+            turnId,
+            outputText,
+            inputText,
+            characterId: targetId,
+            characterName,
+            currentDev,
+            nodeLlm,
+            connectionId: defaultConnectionId,
+            notifySystem,
+          });
+
+          setDevicesByCharacter((prev) => ({
+            ...prev,
+            [targetId]: updatedDev,
+          }));
+        } catch {
+          // Auto-inventory extraction fails safely
+        }
+      })();
+    },
+    commitTurnNpcCapture: (turnText) => {
+      if (!turnText.trim()) return;
+      // Offer any newly introduced, named, speaking/messaging person for the
+      // NPC Library — runs for RP turns, embedded phone/DM turns, and direct
+      // phone/DM turns alike without delaying the turn.
+      void (async () => {
+        try {
+          const known = [
+            ...npcParticipants.registry().characters.map((entry) => entry.character.name),
+            ...refusedNpcCandidates,
+          ];
+          const found = await detectTurnNpcCandidates({
+            outputText: turnText,
+            knownNames: known,
+            nodeLlm,
+            connectionId: defaultConnectionId,
+            notifySystem,
+          });
+          if (found.length > 0) {
+            setNpcCaptureError(null);
+            setNpcCandidates(found);
+          }
+        } catch {
+          // NPC detection fails safely; the turn is already committed.
+        }
+      })();
+    },
     workflowSettingsValuesForGraph,
     settingsValueDefinitionsRef,
     promptActionSettings,
+    activePromptPreset,
     workflowSettingsValuesRef,
     characterStorybookNodes,
     storyCharacters,
@@ -5731,7 +6505,10 @@ function App() {
     <button
       className={`connection-button log-button ${systemLogBadgeCount ? 'has-log' : ''}`}
       type="button"
-      onClick={() => setShowSystemLog(true)}
+      onClick={() => {
+        setMobileSidebarOpen(false);
+        setShowSystemLog(true);
+      }}
       title="Open system log"
     >
       Log
@@ -5739,11 +6516,47 @@ function App() {
     </button>
   );
   const npcLibraryMenuButton = (
-    <button className="connection-button" type="button" onClick={npcLibrary.show}>
+    <button
+      className="connection-button"
+      type="button"
+      onClick={() => {
+        setMobileSidebarOpen(false);
+        npcLibrary.show();
+      }}
+    >
       NPC Library
     </button>
   );
   const storybookSourceNodeId = nodes.find(isStorybookSourceNode)?.id;
+  const lorebookNode = nodes.find((node) => node.data.kind === undefined && node.data.nodeType === 'lorebook');
+  const promptSwitchNode = nodes.find((node) => node.data.kind === undefined && node.data.nodeType === 'llm-prompt-switch');
+  const workflowNormalSlot = useMemo(() => {
+    if (!promptSwitchNode) return undefined;
+    const titles = llmPromptSwitchPromptTitles(promptSwitchNode.data, 0);
+    const slotIndex = titles.length > 1 ? 1 : 0;
+    return {
+      title: titles[slotIndex] ?? 'RP Prompt Normal',
+      before: llmPromptSwitchPromptBefores(promptSwitchNode.data, 0)[slotIndex] ?? '',
+      after: llmPromptSwitchPromptAfters(promptSwitchNode.data, 0)[slotIndex] ?? '',
+    };
+  }, [promptSwitchNode]);
+  const activePromptConnection = useMemo(() => {
+    const connectionId = promptSwitchNode?.data.connectionId || defaultConnectionId;
+    return connections.find((entry) => entry.id === connectionId) ?? connections[0];
+  }, [connections, defaultConnectionId, promptSwitchNode]);
+  const storyMemoryNode = nodes.find((node) => node.data.kind === undefined && node.data.nodeType === 'story-memory');
+  const characterMemoryNode = nodes.find((node) => node.data.kind === undefined && node.data.nodeType === 'character-memory');
+
+  const displayedLorebookSummary = useMemo(() => {
+    if (!lorebookNode) return '';
+    const storyBooks = Array.isArray(lorebookNode.data.lorebookFileNames) ? lorebookNode.data.lorebookFileNames : [];
+    const globalBooks = Array.isArray(lorebookNode.data.lorebookGlobalFileNames) ? lorebookNode.data.lorebookGlobalFileNames : [];
+    const total = storyBooks.length + globalBooks.length;
+    if (total === 0) return 'No books loaded';
+    const first = storyBooks[0] || globalBooks[0];
+    const cleanFirst = first.replace(/(\.rpgraph-lorebook)?\.json$/i, '').replace(/_/g, ' ');
+    return total === 1 ? cleanFirst : `${cleanFirst} (+${total - 1})`;
+  }, [lorebookNode]);
   const runLlmTotals = bigScreenMode && runLlmReport ? runLlmReportTotals(runLlmReport) : null;
   const appMenuButtons = (
     <>
@@ -5751,16 +6564,33 @@ function App() {
         <button
           className="connection-button"
           type="button"
-          onClick={() => void openStartDialog()}
+          onClick={() => {
+            setMobileSidebarOpen(false);
+            void openStartDialog();
+          }}
           title="Choose a workflow and Storybook, or continue an RP Save"
         >
           Start
         </button>
       )}
-      <button className="connection-button" type="button" onClick={() => setShowOptions(true)}>
+      <button
+        className="connection-button"
+        type="button"
+        onClick={() => {
+          setMobileSidebarOpen(false);
+          setShowOptions(true);
+        }}
+      >
         Options
       </button>
-      <button className="connection-button" type="button" onClick={openConnectionManager}>
+      <button
+        className="connection-button"
+        type="button"
+        onClick={() => {
+          setMobileSidebarOpen(false);
+          openConnectionManager();
+        }}
+      >
         Providers
       </button>
       {!bigScreenMode && (
@@ -5768,6 +6598,7 @@ function App() {
           className="connection-button"
           type="button"
           onClick={() => {
+            setMobileSidebarOpen(false);
             setNodeAssistantNodeId(null);
             setWorkflowAssistantOpen(true);
           }}
@@ -5782,7 +6613,10 @@ function App() {
           className="connection-button"
           type="button"
           disabled={!storybookSourceNodeId}
-          onClick={() => { if (storybookSourceNodeId) openStorybookCreator(storybookSourceNodeId); }}
+          onClick={() => {
+            setMobileSidebarOpen(false);
+            if (storybookSourceNodeId) openStorybookCreator(storybookSourceNodeId);
+          }}
           title={storybookSourceNodeId
             ? 'Create or edit the Storybook of the loaded workflow'
             : 'Load a workflow to edit its Storybook'}
@@ -5790,10 +6624,114 @@ function App() {
           Edit Storybook
         </button>
       )}
+      {bigScreenMode && (
+        <button
+          className="connection-button"
+          type="button"
+          disabled={!lorebookNode}
+          onClick={() => {
+            setMobileSidebarOpen(false);
+            if (lorebookNode) {
+              setTextDialogView('lorebook-editor');
+              setTextDialogNodeId(lorebookNode.id);
+            }
+          }}
+          title={lorebookNode
+            ? 'Manage active story and global Lorebooks'
+            : 'Load a workflow with a Lorebook node to manage Lorebooks'}
+        >
+          Lorebook
+        </button>
+      )}
+      {bigScreenMode && (
+        <button
+          className="connection-button"
+          type="button"
+          onClick={() => {
+            setMobileSidebarOpen(false);
+            if (promptPresets.length === 0 && workflowNormalSlot && (workflowNormalSlot.before.trim() || workflowNormalSlot.after.trim())) {
+              const seeded = seedPresetFromWorkflowSlot({
+                name: 'Workflow Normal RP',
+                slotTitle: workflowNormalSlot.title,
+                promptBefore: workflowNormalSlot.before,
+                promptAfter: workflowNormalSlot.after,
+              });
+              setPromptPresets([seeded]);
+              setActivePromptPresetId(seeded.id);
+            }
+            setShowPromptPresetsDialog(true);
+          }}
+          title={activePromptPreset
+            ? `Manage prompt presets (Active: ${activePromptPreset.name})`
+            : 'Manage toggleable prompt presets for Normal RP'}
+        >
+          Prompts
+        </button>
+      )}
+      {bigScreenMode && (
+        <button
+          className="connection-button"
+          type="button"
+          disabled={!storyMemoryNode && !characterMemoryNode}
+          onClick={() => {
+            setMobileSidebarOpen(false);
+            if (storyMemoryNode) {
+              setTextDialogView('story-memory');
+              setTextDialogNodeId(storyMemoryNode.id);
+            } else if (characterMemoryNode) {
+              setTextDialogView('character-memory');
+              setTextDialogNodeId(characterMemoryNode.id);
+            }
+          }}
+          title={storyMemoryNode || characterMemoryNode
+            ? 'Inspect story and character memory'
+            : 'Load a workflow with memory nodes to inspect memory'}
+        >
+          Memory
+        </button>
+      )}
+      {bigScreenMode && (
+        <button
+          className="connection-button"
+          type="button"
+          onClick={() => {
+            setMobileSidebarOpen(false);
+            openInventoryForViewedCharacter('inventory');
+          }}
+          title="Inspect per-character devices, inventory, and Nightshift access"
+        >
+          Inventory
+        </button>
+      )}
       {bigScreenMode ? logMenuButton : npcLibraryMenuButton}
-      <button className="connection-button" type="button" onClick={() => void openFiles()}>
+      <button
+        className="connection-button"
+        type="button"
+        onClick={() => {
+          setMobileSidebarOpen(false);
+          void openFiles();
+        }}
+      >
         Files
       </button>
+      {bigScreenMode && (
+        <button
+          className="connection-button"
+          type="button"
+          onClick={() => {
+            setMobileSidebarOpen(false);
+            setShowWebServerDialog(true);
+          }}
+          title={
+            webServerStatus.running
+              ? `Web Server ONLINE on port ${webServerStatus.port} (Click to manage)`
+              : `Web Server OFFLINE on port ${webServerStatus.port} (Click to turn online)`
+          }
+          style={webServerStatus.running ? { color: '#38bdf8' } : undefined}
+        >
+          Web: {webServerStatus.running ? `Online (:${webServerStatus.port})` : `Offline (:${webServerStatus.port})`}
+        </button>
+      )}
     </>
   );
   const activeFileStatus = (
@@ -5822,9 +6760,132 @@ function App() {
           {isStorybookEncrypted && headerLockIcon}
         </span>
       </div>
+      {lorebookNode && (
+        <div
+          className="status-badge"
+          style={{ cursor: 'pointer' }}
+          onClick={() => {
+            setTextDialogView('lorebook-editor');
+            setTextDialogNodeId(lorebookNode.id);
+          }}
+          title="Click to manage Lorebooks"
+        >
+          <span className="session-label">lorebook:</span>
+          <span className="session-file">{displayedLorebookSummary}</span>
+        </div>
+      )}
+      {(storyMemoryNode || characterMemoryNode) && (
+        <div
+          className="status-badge"
+          style={{ cursor: 'pointer' }}
+          onClick={() => {
+            if (storyMemoryNode) {
+              setTextDialogView('story-memory');
+              setTextDialogNodeId(storyMemoryNode.id);
+            } else if (characterMemoryNode) {
+              setTextDialogView('character-memory');
+              setTextDialogNodeId(characterMemoryNode.id);
+            }
+          }}
+          title="Click to check Memory"
+        >
+          <span className="session-label">memory:</span>
+          <span className="session-file">
+            {storyMemoryNode && characterMemoryNode
+              ? 'Story + Characters'
+              : storyMemoryNode
+                ? 'Story Memory'
+                : 'Character Memory'}
+          </span>
+        </div>
+      )}
+      <div
+        className="status-badge"
+        style={{ cursor: 'pointer' }}
+        onClick={() => {
+          setMobileSidebarOpen(false);
+          setShowWebServerDialog(true);
+        }}
+        title="Click to manage Web Server & Mobile Access"
+      >
+        <span className="session-label">mobile web:</span>
+        <span
+          className="session-file"
+          style={{ color: webServerStatus.running ? '#38bdf8' : undefined }}
+        >
+          {webServerStatus.running
+            ? `${(webServerStatus.tailscaleIps && webServerStatus.tailscaleIps[0]) || (webServerStatus.ips && webServerStatus.ips[0]) || '127.0.0.1'}:${webServerStatus.port}`
+            : 'Offline'}
+        </span>
+      </div>
     </div>
   );
-  const windowControls = (
+  const isDesktopApp = typeof window !== 'undefined' && Boolean(window.rpgraph?.isDesktopApp && !window.__RPGRAPH_WEB_MODE__);
+  // Shared by the phone's image picker and the Character Assistant, so both
+  // get the same assistant behaviour from one definition.
+  const submitImageAssistantMessage: ImageGenerationAssistantDialogProps['onSubmitAssistantMessage'] = async ({
+                connectionId,
+                imageProviderId,
+                currentPrompt,
+                currentSettings,
+                currentImage,
+                referenceImages = [],
+                availableCharacterLoras,
+                characterContext,
+                chatHistoryContext,
+                messages,
+                userMessage,
+                describeImage,
+                describeFromPromptOnly,
+                characterLoraOverride,
+              }) => {
+                await prepareImageAssistantLlmProvider({
+                  llmProviderId: connectionId,
+                  comfyProviderId: imageProviderId,
+                });
+                const attachImage = !!currentImage && !describeFromPromptOnly;
+                if (attachImage || referenceImages.length > 0) {
+                  const visionEnabled = await nodeLlm.supportsVision(
+                    connectionId,
+                    'Image Generation Assistant',
+                  );
+                  if (!visionEnabled) {
+                    throw new Error('The selected assistant provider needs vision enabled to inspect generated or reference images.');
+                  }
+                }
+                const completion = await nodeLlm.complete({
+                  connectionId,
+                  label: 'Image Generation Assistant',
+                  prompt: imageGenerationAssistantPrompt(
+                    currentPrompt,
+                    currentSettings,
+                    currentImage?.description ?? '',
+                    availableCharacterLoras,
+                    characterContext,
+                    chatHistoryContext,
+                    messages,
+                    userMessage,
+                    describeImage,
+                    describeFromPromptOnly,
+                    connections.some((connection) => connection.id === imageProviderId && isComfyImageConnection(connection)),
+                    referenceImages,
+                    supportsImageGenerationReferences(connections.find((connection) => connection.id === imageProviderId), providerHealthById[imageProviderId]),
+                    imageModelContext(connections.find((connection) => connection.id === imageProviderId), currentSettings.characterLora, characterLoraOverride),
+                  ),
+                  images: [...imageReferenceAttachments(referenceImages), ...(attachImage && currentImage ? [{
+                    id: 'image-generation-assistant-current',
+                    name: 'Currently selected generated image',
+                    mimeType: /^data:([^;,]+)/.exec(currentImage.dataUrl)?.[1] ?? 'image/png',
+                    size: encodedDataUrlBytes(currentImage.dataUrl),
+                    dataUrl: currentImage.dataUrl,
+                    description: currentImage.description,
+                  }] : [])],
+                  temperature: 0.2,
+                });
+                return parseImageGenerationAssistantResult(completion.text, describeImage);
+              };
+
+  const windowControls = isDesktopApp && !isMobile ? (
     <div className="window-controls" aria-label="Window controls">
       <button
         className="window-control"
@@ -5863,7 +6924,7 @@ function App() {
         <span className="window-control-icon close" aria-hidden="true" />
       </button>
     </div>
-  );
+  ) : null;
   const brandHeading = (
     <h1>
       <button
@@ -5899,16 +6960,16 @@ function App() {
     <AccountLinkContext.Provider value={accountLinkContext}>
     <ModelAssignmentContext.Provider value={modelAssignmentContext}>
     <div
-      className={`studio node-text-${nodeTextSize}${glassDesignEnabled ? ' glass-design-active' : ''}${bigScreenMode ? ' big-screen-active' : ''}`}
+      className={`studio node-text-${nodeTextSize}${glassDesignEnabled ? ' glass-design-active' : ''}${bigScreenMode ? ' big-screen-active' : ''}${isMobile ? ' is-mobile' : ''}`}
       style={{
         ...textEffectsStyle(textEffects),
         ...characterColorStyle,
         '--character-name-animation-state': smoothChatAutoScrollActive ? 'paused' : 'running',
         '--glass-opacity': glassDesignOpacity,
         '--glass-blur': glassDesignEnabled ? '1px' : '0px',
-        '--big-screen-panel-width': `${bigScreenColumnWidth}px`,
-        '--big-screen-edge-width': `${bigScreenEdgeWidth}px`,
-        '--big-screen-rail-offset': `${bigScreenRailOffset}px`,
+        '--big-screen-panel-width': isMobile ? '100vw' : `${bigScreenColumnWidth}px`,
+        '--big-screen-edge-width': isMobile ? '0px' : `${bigScreenEdgeWidth}px`,
+        '--big-screen-rail-offset': isMobile ? '0px' : `${bigScreenRailOffset}px`,
       } as React.CSSProperties}
     >
       {showRunLlmReport && runLlmReport && (
@@ -5924,12 +6985,47 @@ function App() {
       )}
       {bigScreenMode ? (
         <>
-          <aside className="big-screen-sidebar" aria-label="Application menu">
+          <button
+            type="button"
+            className="mobile-menu-toggle"
+            onClick={() => { setMobileDockMoreOpen(false); setMobileSidebarOpen((prev) => !prev); }}
+            aria-label="Toggle navigation menu"
+            title="Menu"
+          >
+            <span aria-hidden="true">{mobileSidebarOpen ? '✕' : '☰'}</span>
+          </button>
+          {mobileSidebarOpen && (
+            <div
+              className="mobile-sidebar-backdrop"
+              onClick={() => setMobileSidebarOpen(false)}
+            />
+          )}
+          <aside
+            className={`big-screen-sidebar${mobileSidebarOpen ? ' mobile-open' : ''}`}
+            aria-label="Application menu"
+            onTouchStart={handleSidebarTouchStart}
+            onTouchMove={handleSidebarTouchMove}
+            onTouchEnd={handleSidebarTouchEnd}
+          >
             <div className="big-screen-brand brand">{brandHeading}</div>
             <nav className="big-screen-menu" aria-label="Main menu">
               {appMenuButtons}
-              <button className="connection-button" type="button" onClick={() => void saveCurrentSession()}>
+              <button className="connection-button" type="button" onClick={() => {
+                setMobileSidebarOpen(false);
+                void saveCurrentSession();
+              }}>
                 Save RP
+              </button>
+              <button
+                className="connection-button"
+                type="button"
+                title="Save as a new RP save file, keeping the current one"
+                onClick={() => {
+                  setMobileSidebarOpen(false);
+                  void saveSessionAsNewSlot();
+                }}
+              >
+                New Save
               </button>
             </nav>
             <div className="big-screen-files">
@@ -6025,6 +7121,14 @@ function App() {
               </button>
               <button className="graph-reset" type="button" onClick={() => void saveCurrentSession()}>
                 Save RP
+              </button>
+              <button
+                className="graph-reset"
+                type="button"
+                title="Save as a new RP save file, keeping the current one"
+                onClick={() => void saveSessionAsNewSlot()}
+              >
+                New Save
               </button>
               <button
                 className="runtime-summary-button"
@@ -6249,7 +7353,7 @@ function App() {
         )}
         <div
           className={`chat-drawer ${isChatPanelOpen || isResizing || bigScreenMode ? 'open' : ''}${bigScreenTablet ? ' big-screen-tablet' : ''}`}
-          style={{
+          style={isMobile ? undefined : {
             gridTemplateColumns: bigScreenMode
               ? `${bigScreenEdgeWidth}px ${bigScreenColumnWidth}px ${bigScreenEdgeWidth}px`
               : `7px ${chatWidth}px`,
@@ -6302,6 +7406,18 @@ function App() {
                     onCycleNotificationOwner={cyclePhoneNotificationOwner}
                     onSwitchHintSeen={() => setPhoneNotificationSwitchHintSeen(true)}
                   />
+                )}
+                {laptopAvailable && (
+                  <button
+                    className={chatPanelView === 'laptop' ? 'active' : ''}
+                    type="button"
+                    role="tab"
+                    aria-selected={chatPanelView === 'laptop'}
+                    title="Laptop (availability follows the story)"
+                    onClick={() => selectLaptopPanelView()}
+                  >
+                    Laptop
+                  </button>
                 )}
                 {eventManagerAvailable && (
                   <button
@@ -6436,6 +7552,8 @@ function App() {
             <ChatConversationPanel
               key={panelSessionRevision}
               appCharacters={npcParticipants.characters()}
+              activePromptRegexScripts={activePromptPreset?.regexScripts}
+              richChatHtmlEnabled={!!activePromptPreset}
               {...runProgress(isRunning ? nodes : [])}
               messageStream={messageStream}
               onStreamContentChange={scrollChatThreadToBottomIfFollowing}
@@ -6601,6 +7719,10 @@ function App() {
               latestRoundBaselineMessageId={latestRoundBaselineMessageId(messages)}
               onOpen={openPhoneBanner}
             />
+            <DeviceScreenWrap
+              display={viewedCharacterDevices.devices.phone.display}
+              overlayLabel={`Phone display: ${viewedCharacterDevices.devices.phone.display}`}
+            >
             <PhonePanel
               onStartInitiativeTurn={startPhoneInitiativeTurn}
               onScreenChange={setPhoneScreen}
@@ -6763,67 +7885,7 @@ function App() {
               onTransferOnlyFriendsWallet={submitOnlyFriendsWalletTransfer}
               connections={connections}
               providerHealthById={providerHealthById}
-              onSubmitImageAssistantMessage={async ({
-                connectionId,
-                imageProviderId,
-                currentPrompt,
-                currentSettings,
-                currentImage,
-                referenceImages = [],
-                availableCharacterLoras,
-                characterContext,
-                chatHistoryContext,
-                messages,
-                userMessage,
-                describeImage,
-                describeFromPromptOnly,
-                characterLoraOverride,
-              }) => {
-                await prepareImageAssistantLlmProvider({
-                  llmProviderId: connectionId,
-                  comfyProviderId: imageProviderId,
-                });
-                const attachImage = !!currentImage && !describeFromPromptOnly;
-                if (attachImage || referenceImages.length > 0) {
-                  const visionEnabled = await nodeLlm.supportsVision(
-                    connectionId,
-                    'Image Generation Assistant',
-                  );
-                  if (!visionEnabled) {
-                    throw new Error('The selected assistant provider needs vision enabled to inspect generated or reference images.');
-                  }
-                }
-                const completion = await nodeLlm.complete({
-                  connectionId,
-                  label: 'Image Generation Assistant',
-                  prompt: imageGenerationAssistantPrompt(
-                    currentPrompt,
-                    currentSettings,
-                    currentImage?.description ?? '',
-                    availableCharacterLoras,
-                    characterContext,
-                    chatHistoryContext,
-                    messages,
-                    userMessage,
-                    describeImage,
-                    describeFromPromptOnly,
-                    connections.some((connection) => connection.id === imageProviderId && isComfyImageConnection(connection)),
-                    referenceImages,
-                    supportsImageGenerationReferences(connections.find((connection) => connection.id === imageProviderId), providerHealthById[imageProviderId]),
-                    imageModelContext(connections.find((connection) => connection.id === imageProviderId), currentSettings.characterLora, characterLoraOverride),
-                  ),
-                  images: [...imageReferenceAttachments(referenceImages), ...(attachImage && currentImage ? [{
-                    id: 'image-generation-assistant-current',
-                    name: 'Currently selected generated image',
-                    mimeType: /^data:([^;,]+)/.exec(currentImage.dataUrl)?.[1] ?? 'image/png',
-                    size: encodedDataUrlBytes(currentImage.dataUrl),
-                    dataUrl: currentImage.dataUrl,
-                    description: currentImage.description,
-                  }] : [])],
-                  temperature: 0.2,
-                });
-                return parseImageGenerationAssistantResult(completion.text, describeImage);
-              }}
+              onSubmitImageAssistantMessage={submitImageAssistantMessage}
               onGenerateImageAssistantImages={generateImageAssistantImages}
               onSaveImageAssistantImage={async ({ characterId, dataUrl, description }) => {
                 const character = storyCharacters.find((entry) => entry.id === characterId);
@@ -6878,13 +7940,27 @@ function App() {
               onPhoneStatusBarEnabledChange={setPhoneStatusBarEnabled}
               phoneClockRpDateTime={latestHistoryRpDateTime(messages)}
               imageAssistantModelStateById={imageAssistantModelStateById}
+              availableComfyModels={availableComfyModels}
+              onLoadComfyModels={(connection) => void loadComfyModelLists(connection, { showStatus: false })}
               onSetImageAssistantLlmModelLoaded={setImageAssistantLlmModelLoaded}
               onUnloadImageAssistantComfyModel={unloadImageAssistantComfyModel}
               onRefreshImageAssistantModelState={(providerId) => void refreshImageAssistantModelState(providerId)}
             />
+            </DeviceScreenWrap>
             </AppMessageAvatars>
             </PhoneAppListScaleContext.Provider>
             </PhoneTabletFrame>
+          ) : chatPanelView === 'laptop' ? (
+            <LaptopPanel
+              key={panelSessionRevision}
+              ctx={{
+                characterId: viewedPhoneCharacter?.id ?? '',
+                characterName: viewedPhoneCharacter?.name ?? inventoryCharacter?.name ?? 'Character',
+                dev: viewedCharacterDevices,
+                onTransition: (action) => transitionDevices(viewedPhoneCharacter?.id ?? '', action),
+                onOpenInventory: openInventoryForViewedCharacter,
+              }}
+            />
           ) : (
             <EventsPanel
               key={panelSessionRevision}
@@ -6924,7 +8000,230 @@ function App() {
           )}
           <UiRenderMark name="chatPanel.end" />
         </div>
-        {bigScreenMode && (
+        {bigScreenMode && isMobile && (
+          <>
+            {mobileDockMoreOpen && (
+              <>
+                <div
+                  className="mobile-dock-more-backdrop"
+                  aria-hidden="true"
+                  onClick={() => setMobileDockMoreOpen(false)}
+                />
+                <div className="mobile-dock-more-sheet" role="menu" aria-label="More actions">
+                  <div className="mobile-dock-more-header">
+                    <span
+                      className="mobile-dock-more-player"
+                      title={`Playing as ${bigScreenPlayerName}`}
+                    >
+                      <CharacterAvatar
+                        className="mobile-dock-more-avatar"
+                        name={bigScreenPlayerName}
+                        fallback={bigScreenPlayerName.trim().slice(0, 1).toUpperCase() || '?'}
+                        profileImageDataUrl={narratorSelected ? undefined : characterPortraitUrl(selectedCharacter)}
+                        ringColor={
+                          (!narratorSelected && selectedCharacter && characterColors.get(selectedCharacter.name)) || '#cbd5e1'
+                        }
+                      />
+                      <span className="mobile-dock-more-player-text">
+                        <strong>{bigScreenPlayerName}</strong>
+                        <small>Turn {currentSessionTurn?.number ?? 0}</small>
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="mobile-dock-more-close"
+                      aria-label="Close more actions"
+                      onClick={() => setMobileDockMoreOpen(false)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <div className="mobile-dock-more-grid">
+                    {eventManagerAvailable && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={`mobile-dock-more-item${chatPanelView === 'events' ? ' active' : ''}`}
+                        aria-label="Events"
+                        onClick={() => {
+                          setMobileDockMoreOpen(false);
+                          selectChatPanelView('events');
+                        }}
+                      >
+                        <EventsIcon />
+                        <span>Events</span>
+                        {unreadEventCount > 0 && <span className="tab-badge">{unreadEventCount}</span>}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="mobile-dock-more-item"
+                      aria-label="Inventory"
+                      onClick={() => {
+                        setMobileDockMoreOpen(false);
+                        openInventoryForViewedCharacter('inventory');
+                      }}
+                    >
+                      <InventoryIcon />
+                      <span>Inventory</span>
+                      {viewedCharacterDevices.items.length > 0 && (
+                        <span className="tab-badge">{viewedCharacterDevices.items.length}</span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="mobile-dock-more-item"
+                      aria-label="Physical Wallet"
+                      onClick={() => {
+                        setMobileDockMoreOpen(false);
+                        openInventoryForViewedCharacter('wallet');
+                      }}
+                    >
+                      <WalletIcon />
+                      <span>Wallet</span>
+                      {viewedCharacterDevices.wallet.possession === 'lost' && (
+                        <span className="tab-badge" style={{ background: '#ef4444' }}>!</span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={`mobile-dock-more-item${isRunning ? ' running' : ''}`}
+                      onClick={() => {
+                        setMobileDockMoreOpen(false);
+                        cancelRunOrUndoLastTurn();
+                      }}
+                      disabled={undoTurnDisabled}
+                      aria-label={undoTurnTitle}
+                    >
+                      {isRunning ? <CancelRunIcon /> : <UndoTurnIcon />}
+                      <span>{isRunning ? 'Cancel' : 'Undo Turn'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="mobile-dock-more-item"
+                      onClick={() => {
+                        setMobileDockMoreOpen(false);
+                        regenerateLastOutput();
+                      }}
+                      disabled={!isRunning && !currentSessionTurn}
+                      aria-label={isRunning ? 'Cancel and restart the running RP output' : 'Regenerate the last RP output'}
+                    >
+                      <RegenerateIcon />
+                      <span>Regenerate</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="mobile-dock-more-item"
+                      onClick={() => {
+                        setMobileDockMoreOpen(false);
+                        switchActivePlayer();
+                      }}
+                      disabled={switchPlayerDisabled}
+                      aria-label="Switch player"
+                    >
+                      <SwitchPlayerIcon />
+                      <span>Switch Player</span>
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+            <nav className="big-screen-rail mobile-single-row" aria-label="Chat views and turn actions">
+              <button
+                className={`big-screen-rail-button${chatPanelView === 'chat' ? ' active' : ''}`}
+                type="button"
+                role="tab"
+                aria-selected={chatPanelView === 'chat'}
+                aria-label="RP Chat"
+                title="RP Chat"
+                onClick={() => {
+                  setMobileDockMoreOpen(false);
+                  selectChatPanelView('chat');
+                }}
+              >
+                <span className="big-screen-rail-label">RP</span>
+                {unreadChatCount > 0 && <span className="tab-badge">{unreadChatCount}</span>}
+              </button>
+              {phoneAvailable && (
+                <PhoneTab
+                  className="big-screen-rail-button"
+                  title="Phone (double-tap to switch notification owner)"
+                  active={chatPanelView === 'phone'}
+                  notificationCount={unreadPhoneNotificationCount}
+                  viewedPhoneHasNotifications={viewedPhoneHasNotifications}
+                  settingsLoadComplete={settingsLoadComplete}
+                  switchHintSeen={phoneNotificationSwitchHintSeen}
+                  onSelect={() => {
+                    setMobileDockMoreOpen(false);
+                    selectPhonePanelView();
+                  }}
+                  onCycleNotificationOwner={cyclePhoneNotificationOwner}
+                  onSwitchHintSeen={() => setPhoneNotificationSwitchHintSeen(true)}
+                >
+                  <PhoneIcon />
+                </PhoneTab>
+              )}
+              {laptopAvailable && (
+                <button
+                  className={`big-screen-rail-button${chatPanelView === 'laptop' ? ' active' : ''}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={chatPanelView === 'laptop'}
+                  aria-label="Laptop"
+                  title="Laptop"
+                  onClick={() => {
+                    setMobileDockMoreOpen(false);
+                    selectLaptopPanelView();
+                  }}
+                >
+                  <LaptopIcon />
+                </button>
+              )}
+              <button
+                className="big-screen-rail-button primary"
+                type="button"
+                onClick={() => {
+                  setMobileDockMoreOpen(false);
+                  triggerAutoTurn();
+                }}
+                disabled={autoTurnDisabled}
+                title={autoTurnTitle || autoTurnLabel}
+                aria-label={autoTurnLabel}
+              >
+                {chatPanelView === 'events' ? <RunEventIcon /> : <AutoTurnIcon />}
+              </button>
+              <button
+                className={`big-screen-rail-button${mobileDockMoreOpen || chatPanelView === 'events' ? ' active' : ''}`}
+                type="button"
+                aria-label="More actions"
+                aria-haspopup="menu"
+                aria-expanded={mobileDockMoreOpen}
+                title="More actions (Events, Inventory, Wallet, Undo, Regenerate, Switch Player)"
+                onClick={() => setMobileDockMoreOpen((open) => !open)}
+              >
+                <svg className="big-screen-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <circle cx="5" cy="12" r="2.2" />
+                  <circle cx="12" cy="12" r="2.2" />
+                  <circle cx="19" cy="12" r="2.2" />
+                </svg>
+                {(unreadEventCount > 0 || viewedCharacterDevices.wallet.possession === 'lost') && (
+                  <span
+                    className="tab-badge"
+                    style={viewedCharacterDevices.wallet.possession === 'lost' && unreadEventCount === 0 ? { background: '#ef4444' } : undefined}
+                  >
+                    {unreadEventCount > 0 ? unreadEventCount : '!'}
+                  </span>
+                )}
+              </button>
+            </nav>
+          </>
+        )}
+        {bigScreenMode && !isMobile && (
           <nav className="big-screen-rail" aria-label="Chat views and turn actions">
             <div className="big-screen-rail-group" role="tablist" aria-label="Chat views">
               <button
@@ -6955,6 +8254,19 @@ function App() {
                   <PhoneIcon />
                 </PhoneTab>
               )}
+              {laptopAvailable && (
+                <button
+                  className={`big-screen-rail-button${chatPanelView === 'laptop' ? ' active' : ''}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={chatPanelView === 'laptop'}
+                  aria-label="Laptop"
+                  title="Laptop (availability follows the story)"
+                  onClick={() => selectLaptopPanelView()}
+                >
+                  <LaptopIcon />
+                </button>
+              )}
               {eventManagerAvailable && (
                 <button
                   className={`big-screen-rail-button${chatPanelView === 'events' ? ' active' : ''}`}
@@ -6969,6 +8281,34 @@ function App() {
                   {unreadEventCount > 0 && <span className="tab-badge">{unreadEventCount}</span>}
                 </button>
               )}
+            </div>
+            <div className="big-screen-rail-group" aria-label="Inventory and physical wallet">
+              <button
+                className="big-screen-rail-button"
+                type="button"
+                role="tab"
+                aria-label="Physical Wallet"
+                title={`Physical Wallet (${viewedCharacterDevices.wallet.possession === 'lost' ? 'LOST' : 'in possession'})`}
+                onClick={() => openInventoryForViewedCharacter('wallet')}
+              >
+                <WalletIcon />
+                {viewedCharacterDevices.wallet.possession === 'lost' && (
+                  <span className="tab-badge" style={{ background: '#ef4444' }} title="Wallet is lost!">!</span>
+                )}
+              </button>
+              <button
+                className="big-screen-rail-button"
+                type="button"
+                role="tab"
+                aria-label="Inventory"
+                title={`Inventory (${viewedCharacterDevices.items.length} item(s) carried/stored)`}
+                onClick={() => openInventoryForViewedCharacter('inventory')}
+              >
+                <InventoryIcon />
+                {viewedCharacterDevices.items.length > 0 && (
+                  <span className="tab-badge">{viewedCharacterDevices.items.length}</span>
+                )}
+              </button>
             </div>
             <div className="big-screen-rail-group" aria-label="Turn actions">
               <button
@@ -7210,6 +8550,13 @@ function App() {
           setTextDialogNodeId(null);
           setTextDialogView('text');
         }}
+        onSelectTextDialog={(view, nodeId) => {
+          setTextDialogView(view);
+          setTextDialogNodeId(nodeId);
+        }}
+        lorebookEditorActions={lorebookEditorActions}
+        storyMemoryActions={storyMemoryActions}
+        characterMemoryActions={characterMemoryActions}
         jsonDialogNode={jsonDialogNode}
         onCloseJson={() => setJsonDialogNodeId(null)}
         showOptions={showOptions}
@@ -7547,6 +8894,42 @@ function App() {
         mediaModelRows={mediaModelRows}
         onSetNarratorOnlyProvider={setDialogueNarratorProviderId}
       />
+      {showWebServerDialog && (
+        <WebServerDialog
+          status={webServerStatus}
+          onStart={handleStartWebServer}
+          onStop={handleStopWebServer}
+          onClose={() => setShowWebServerDialog(false)}
+        />
+      )}
+      {showInventoryDialog && inventoryCharacter && (
+        <InventoryDialog
+          characters={playerCharacters.map((character) => ({ id: character.id, name: character.name }))}
+          characterId={inventoryCharacter.id}
+          characterName={inventoryCharacter.name}
+          initialTab={inventoryInitialTab}
+          dev={
+            devicesByCharacter[inventoryCharacter.id]
+              ? normalizeCharacterDevices(devicesByCharacter[inventoryCharacter.id])
+              : emptyCharacterDevices()
+          }
+          onSelectCharacter={setInventoryCharacterId}
+          onTransition={(action) => transitionDevices(inventoryCharacter.id, action)}
+          onClose={() => setShowInventoryDialog(false)}
+        />
+      )}
+      {showPromptPresetsDialog && (
+        <PromptPresetsDialog
+          presets={promptPresets}
+          setPresets={setPromptPresets}
+          activePresetId={activePromptPresetId}
+          setActivePresetId={setActivePromptPresetId}
+          workflowNormalSlot={workflowNormalSlot}
+          activeConnection={activePromptConnection}
+          tokenBytesPerToken={activeTokenEstimateBytesPerToken}
+          onClose={() => setShowPromptPresetsDialog(false)}
+        />
+      )}
       {showSystemLog && (
         <SystemLogDialog
           entries={systemLog}
@@ -7562,6 +8945,7 @@ function App() {
         <CharacterAssistantDialog providerHealthById={providerHealthById} referenceCharacters={npcParticipants.registry().characters.map((entry) => entry.character)} initialEntry={characterAssistantEntry} nodeLlm={nodeLlm} connections={connections} defaultConnectionId={assistantConnectionId}
           requiredPassword={workspacePassword}
           defaultExportDestination={defaultCharacterExportDestination}
+          defaultNpcSetId={activeNpcSetSelection.saveTargetSetId}
           rpBusy={isRunning}
           onApplyToRp={characterAssistantEntry?.source === `snapshot:${characterAssistantEntry?.character.id}` ? (character) => {
             if (activeRunRef.current) throw new Error('Wait for the current run to finish before editing the RP copy.');
@@ -7573,6 +8957,31 @@ function App() {
             editedNpcSnapshotRef.current = npcParticipants.current()[character.id];
             plan.warnings.forEach((warning) => notifySystem('warning', warning.message));
           } : undefined}
+          imageGeneration={{
+            connections,
+            providerHealthById,
+            // The draft character is not necessarily in the running story, so
+            // the LoRA list and context come from the story cast as reference
+            // material only.
+            availableCharacterLoras: storyCharacters.flatMap((entry) => {
+              const loraName = entry.comfyConfig?.loraName.trim();
+              return loraName ? [`${entry.name}: ${loraName}`] : [];
+            }),
+            characterContext: imageGenerationCharacterContext(storyCharacters),
+            characterCount: storyCharacters.length,
+            // No RP transcript here: the assistant is editing a character file,
+            // not illustrating a scene.
+            chatHistoryContext: '',
+            estimatedTokenBytesPerToken: activeTokenEstimateBytesPerToken,
+            modelStateById: imageAssistantModelStateById,
+            onSetLlmModelLoaded: setImageAssistantLlmModelLoaded,
+            onUnloadComfyModel: unloadImageAssistantComfyModel,
+            onRefreshModelState: (providerId) => void refreshImageAssistantModelState(providerId),
+            onSubmitAssistantMessage: submitImageAssistantMessage,
+            onGenerateImages: generateImageAssistantImages,
+            availableComfyModels,
+            onLoadComfyModels: (connection) => void loadComfyModelLists(connection, { showStatus: false }),
+          }}
           snapshot={effectiveNpcLibrary} onSaved={async () => { await npcLibrary.reload(); }}
           onClose={() => setShowCharacterAssistant(false)} />
       )}
@@ -7615,9 +9024,134 @@ function App() {
           }}
           loading={npcLibrary.loading}
           status={npcLibrary.status}
+          activeStorybookLabel={activeNpcSetLabel}
+          npcSetSelection={activeNpcSetSelection}
+          availableSets={npcLibrary.snapshot?.sets}
+          bundledCount={(npcLibrary.snapshot?.entries ?? []).filter((entry) => entry.tier === 'bundled').length}
+          externalStorybookCount={(npcLibrary.snapshot?.entries ?? []).filter((entry) => entry.tier === 'saved-storybook').length}
+          onUpdateNpcSetSelection={updateActiveNpcSetSelection}
+          onCreateNpcSet={npcLibrary.createSet}
+          onDuplicateNpcSet={npcLibrary.duplicateSet}
+          onRenameNpcSet={npcLibrary.renameSet}
+          onDeleteNpcSet={async (setId) => { await npcLibrary.deleteSet(setId); }}
           onReload={() => void npcLibrary.reload()}
-          onOpenFolder={() => void npcLibrary.openFolder()}
+          onOpenFolder={(setId) => void npcLibrary.openFolder(setId)}
           onClose={npcLibrary.close}
+        />
+      )}
+      {npcCandidates.length > 0 && (
+        <NpcCaptureDialog
+          candidates={npcCandidates}
+          busy={npcCaptureBusy}
+          error={npcCaptureError}
+          availableNpcSets={npcLibrary.snapshot?.sets}
+          defaultNpcSetId={activeNpcSetSelection.saveTargetSetId}
+          imageGeneration={{
+            connections,
+            providerHealthById,
+            availableCharacterLoras: storyCharacters.flatMap((entry) => {
+              const loraName = entry.comfyConfig?.loraName.trim();
+              return loraName ? [`${entry.name}: ${loraName}`] : [];
+            }),
+            characterContext: imageGenerationCharacterContext(storyCharacters),
+            characterCount: storyCharacters.length,
+            chatHistoryContext: '',
+            estimatedTokenBytesPerToken: activeTokenEstimateBytesPerToken,
+            modelStateById: imageAssistantModelStateById,
+            onSetLlmModelLoaded: setImageAssistantLlmModelLoaded,
+            onUnloadComfyModel: unloadImageAssistantComfyModel,
+            onRefreshModelState: (providerId) => void refreshImageAssistantModelState(providerId),
+            onSubmitAssistantMessage: submitImageAssistantMessage,
+            onGenerateImages: generateImageAssistantImages,
+            availableComfyModels,
+            onLoadComfyModels: (connection) => void loadComfyModelLists(connection, { showStatus: false }),
+          }}
+          onDismiss={() => {
+            // Refuse every listed name, so the same people are never offered twice.
+            setRefusedNpcCandidates((current) => [
+              ...current,
+              ...npcCandidates.map((candidate) => normalizeCandidateName(candidate.name)),
+            ]);
+            setNpcCandidates([]);
+            setNpcCaptureError(null);
+          }}
+          onAdd={(accepted, refused, { portraitsByName, generateMissingPortraits, npcSetId }) => {
+            void (async () => {
+              setNpcCaptureBusy(true);
+              setNpcCaptureError(null);
+              const targetNpcSetId = npcSetId || activeNpcSetSelection.saveTargetSetId;
+              const preferredImageConnection =
+                connections.find(
+                  (connection) =>
+                    connection.id === resolvedImageProviderId &&
+                    isImageGenerationConnection(connection, providerHealthById[connection.id]),
+                ) ??
+                connections.find((connection) =>
+                  isImageGenerationConnection(connection, providerHealthById[connection.id]),
+                );
+              const failures: string[] = [];
+              let portraitsAttached = 0;
+              for (const candidate of accepted) {
+                try {
+                  const result = await saveNpcCandidateWithOptionalPortrait(candidate, {
+                    portrait: portraitsByName[candidate.name],
+                    npcSetId: targetNpcSetId,
+                    generatePortrait:
+                      generateMissingPortraits && preferredImageConnection
+                        ? async (target) => {
+                            const dataUrls = await generateImageAssistantImages({
+                              providerId: preferredImageConnection.id,
+                              prompt: buildNpcPortraitPrompt(target),
+                              settings: { width: 832, height: 1216, characterLora: '' },
+                            });
+                            if (!dataUrls[0]) return undefined;
+                            const slug = target.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'npc';
+                            const normalized = await normalizeGeneratedCharacterImage(
+                              dataUrls[0],
+                              `${slug}-portrait.png`,
+                            );
+                            return {
+                              ...normalized,
+                              description: target.appearance || target.description || '',
+                            };
+                          }
+                        : undefined,
+                    notifySystem,
+                  });
+                  if (result.portraitAttached) portraitsAttached += 1;
+                } catch (error) {
+                  failures.push(`${candidate.name}: ${error instanceof Error ? error.message : String(error)}`);
+                }
+              }
+              const saved = accepted.length - failures.length;
+              // Only unticked candidates count as refusals. Saved characters
+              // are tracked by the NPC Library itself (so deleting one later
+              // allows re-capture), and failed saves can be retried once fixed.
+              const refusedNames = refused.map((candidate) => normalizeCandidateName(candidate.name));
+              if (refusedNames.length > 0) {
+                setRefusedNpcCandidates((current) => [...new Set([...current, ...refusedNames])]);
+              }
+              setNpcCaptureBusy(false);
+              if (failures.length > 0) {
+                setNpcCaptureError(failures.join(' · '));
+                notifySystem('warning', `Could not save ${failures.length} character(s). ${failures.join(' · ')}`);
+                if (saved > 0) void npcLibrary.reload();
+                return;
+              }
+              if (saved > 0) {
+                const portraitNote =
+                  portraitsAttached > 0
+                    ? ` (${portraitsAttached} portrait${portraitsAttached === 1 ? '' : 's'} attached)`
+                    : '';
+                notifySystem(
+                  'info',
+                  `Added ${saved} character${saved === 1 ? '' : 's'} to the NPC Library${portraitNote}.`,
+                );
+                void npcLibrary.reload();
+              }
+              setNpcCandidates([]);
+            })();
+          }}
         />
       )}
       {comfyPreview && (

@@ -10,6 +10,8 @@ import {
 } from '../../data-management/historyStore';
 import type { ExecuteContext } from '../types';
 import { historyMemo } from '../runScratch';
+import { createHistoryRegexTransform } from '../../prompts/regexEngine';
+import { storyCharactersFromNodes } from '../../storybook/runtime';
 import { buildHistoryRpTimePrompt } from './rpTimePrompt';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -89,6 +91,20 @@ function dateWithWeekday(date: string) {
   return `${date} (${weekday})`;
 }
 
+function historyRegexTransformForContext(context: ExecuteContext) {
+  const scripts = context.activePromptPreset?.regexScripts;
+  if (!scripts?.length) return undefined;
+  const characters = context.appCharacters ?? storyCharactersFromNodes(context.nodes);
+  const playerChar = context.userControlledCharacterId
+    ? characters.find((entry) => entry.id === context.userControlledCharacterId)
+    : undefined;
+  const primaryNpc = characters.find((entry) => entry.id !== context.userControlledCharacterId);
+  return createHistoryRegexTransform(scripts, {
+    user: playerChar?.name,
+    char: primaryNpc?.name,
+  });
+}
+
 function currentOutputs(node: WorkflowNode, context: ExecuteContext): HistoryOutputs {
   return buildHistoryOutputs({
     messages: context.historyMessages,
@@ -98,6 +114,7 @@ function currentOutputs(node: WorkflowNode, context: ExecuteContext): HistoryOut
     lastTurnsCount: historyLastTurnsCount(node),
     rpDateTimeFormat: context.rpDateTimeFormat,
     rpWeekdayLanguage: context.rpWeekdayLanguage,
+    promptRegexTransform: historyRegexTransformForContext(context),
   });
 }
 
@@ -290,6 +307,7 @@ async function executeHistoryOutputs(node: WorkflowNode, context: ExecuteContext
         lastTurnsCount: historyLastTurnsCount(node),
         rpDateTimeFormat: context.rpDateTimeFormat,
         rpWeekdayLanguage: context.rpWeekdayLanguage,
+        promptRegexTransform: historyRegexTransformForContext(context),
       });
       context.updateHistoryMessageTimes(patches);
       context.updateRuntimeData(node.id, {

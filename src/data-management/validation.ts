@@ -545,6 +545,14 @@ export function isRpgraphSessionV2(value: unknown): value is RpgraphSessionV2 {
     (value.metadata.storybookFileNames === undefined || (
       isRecord(value.metadata.storybookFileNames) && Object.values(value.metadata.storybookFileNames).every((name) => typeof name === 'string')
     )) &&
+    (value.metadata.lorebookFileNames === undefined || (
+      isRecord(value.metadata.lorebookFileNames) &&
+      Object.values(value.metadata.lorebookFileNames).every((names) => Array.isArray(names) && names.every((name) => typeof name === 'string'))
+    )) &&
+    (value.metadata.lorebookGlobalFileNames === undefined || (
+      isRecord(value.metadata.lorebookGlobalFileNames) &&
+      Object.values(value.metadata.lorebookGlobalFileNames).every((names) => Array.isArray(names) && names.every((name) => typeof name === 'string'))
+    )) &&
     isRecord(value.metadata.settings) &&
     typeof value.metadata.settings.englishProcessingEnabled === 'boolean' &&
     (
@@ -596,6 +604,7 @@ export function isRpgraphSessionV2(value: unknown): value is RpgraphSessionV2 {
     // Notes and ChatGPD chats are normalized element-wise on load; only the
     // container shape is validated here.
     (value.ui.phoneNotesByCharacter === undefined || isRecord(value.ui.phoneNotesByCharacter)) &&
-    (value.ui.chatGpdChatsByCharacter === undefined || isRecord(value.ui.chatGpdChatsByCharacter))
+    (value.ui.chatGpdChatsByCharacter === undefined || isRecord(value.ui.chatGpdChatsByCharacter)) &&
+    (value.ui.devicesByCharacter === undefined || isRecord(value.ui.devicesByCharacter))
   );
 }

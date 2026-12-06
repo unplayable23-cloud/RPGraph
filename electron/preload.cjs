@@ -136,6 +136,8 @@ contextBridge.exposeInMainWorld('rpgraph', {
     ipcRenderer.invoke('venice:generate-speech', request),
   generateVeniceImages: (request) =>
     ipcRenderer.invoke('venice:generate-images', request),
+  generateOpenAiCompatibleImages: (request) =>
+    ipcRenderer.invoke('openai-compatible:generate-images', request),
   generateOpenRouterImages: (request) =>
     abortableLlmInvoke('openrouter:generate-images', request),
   loadLmStudioModel: (connection) =>
@@ -217,7 +219,13 @@ contextBridge.exposeInMainWorld('rpgraph', {
     ipcRenderer.on('npc-library:changed', listener);
     return () => ipcRenderer.removeListener('npc-library:changed', listener);
   },
-  openNpcLibraryFolder: () => ipcRenderer.invoke('npc-library:open-folder'),
+  openNpcLibraryFolder: (setId) => ipcRenderer.invoke('npc-library:open-folder', setId),
+  createNpcLibrarySet: (name) => ipcRenderer.invoke('npc-library:create-set', name),
+  duplicateNpcLibrarySet: (sourceSetId, newName) =>
+    ipcRenderer.invoke('npc-library:duplicate-set', { sourceSetId, newName }),
+  renameNpcLibrarySet: (setId, newName) =>
+    ipcRenderer.invoke('npc-library:rename-set', { setId, newName }),
+  deleteNpcLibrarySet: (setId) => ipcRenderer.invoke('npc-library:delete-set', setId),
   saveNamedWorkflow: (name, workflow, protection, password, overwrite = false) =>
     ipcRenderer.invoke('workflow:save-named', { name, workflow, protection, password, overwrite }),
   saveRpgraphFileToPath: (request) =>
@@ -271,10 +279,13 @@ contextBridge.exposeInMainWorld('rpgraph', {
     ipcRenderer.invoke('session:save', { name, session, protection, password, overwrite }),
   saveStorybook: (name, storybook, protection, password, overwrite = false) =>
     ipcRenderer.invoke('storybook:save', { name, storybook, protection, password, overwrite }),
-  saveCharacter: (name, characterCard, protection, password, overwrite = false, destination = 'characters') =>
-    ipcRenderer.invoke('character:save', { name, characterCard, protection, password, overwrite, destination }),
+  saveLorebook: (name, lorebook, protection, password, overwrite = false) =>
+    ipcRenderer.invoke('lorebook:save', { name, lorebook, protection, password, overwrite }),
+  saveCharacter: (name, characterCard, protection, password, overwrite = false, destination = 'characters', npcSetId) =>
+    ipcRenderer.invoke('character:save', { name, characterCard, protection, password, overwrite, destination, npcSetId }),
   saveCurrentSession: (filePath, session, protection, password) =>
     ipcRenderer.invoke('session:save-current', { filePath, session, protection, password }),
+  isDesktopApp: true,
   minimizeWindow: () => ipcRenderer.invoke('window:minimize'),
   toggleMaximizeWindow: () => ipcRenderer.invoke('window:toggle-maximize'),
   toggleFullScreenWindow: () => ipcRenderer.invoke('window:toggle-full-screen'),
@@ -292,5 +303,11 @@ contextBridge.exposeInMainWorld('rpgraph', {
       ? Math.min(2, Math.max(0.5, zoomFactor))
       : 1;
     webFrame.setZoomFactor(safeZoomFactor);
+  },
+  webServer: {
+    getStatus: () => ipcRenderer.invoke('webserver:status'),
+    start: (options) => ipcRenderer.invoke('webserver:start', options),
+    stop: () => ipcRenderer.invoke('webserver:stop'),
+    saveConfig: (config) => ipcRenderer.invoke('webserver:save-config', config),
   },
 });

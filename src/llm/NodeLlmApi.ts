@@ -152,9 +152,9 @@ export class NodeLlmApi {
       const sampling = request.useConnectionSampling
         ? {
             temperature: request.temperature ?? connection.temperature,
-            topP: connection.topP,
-            presencePenalty: connection.presencePenalty,
-            frequencyPenalty: connection.frequencyPenalty,
+            topP: request.topP ?? connection.topP,
+            presencePenalty: request.presencePenalty ?? connection.presencePenalty,
+            frequencyPenalty: request.frequencyPenalty ?? connection.frequencyPenalty,
           }
         : { temperature: request.temperature };
       let hasOutputText = false;
@@ -187,10 +187,14 @@ export class NodeLlmApi {
         !!request.nodeId &&
         !!this.options.onReasoningTokens
       );
+      const effectiveMaxTokens =
+        request.maxTokens !== undefined && connection.maxTokens !== undefined
+          ? Math.min(request.maxTokens, connection.maxTokens)
+          : (request.maxTokens ?? connection.maxTokens);
       if (signal?.aborted) throw new Error('The LLM request was cancelled.');
       observer?.dispatched?.(images, {
         connectionId: connection.id, model: connection.model, providerKind: connection.providerKind,
-        reasoningEffort: requestConnection.reasoningEffort, maxTokens: request.maxTokens, ...sampling,
+        reasoningEffort: requestConnection.reasoningEffort, maxTokens: effectiveMaxTokens, ...sampling,
       });
       const completion = shouldStream
         ? await window.rpgraph.streamChatCompletion(
@@ -198,7 +202,7 @@ export class NodeLlmApi {
               connection: requestConnection,
               prompt: request.prompt,
               images,
-              maxTokens: request.maxTokens,
+              maxTokens: effectiveMaxTokens,
               ...sampling,
             },
             (text) => {
@@ -220,7 +224,7 @@ export class NodeLlmApi {
               connection: requestConnection,
               prompt: request.prompt,
               images,
-              maxTokens: request.maxTokens,
+              maxTokens: effectiveMaxTokens,
               ...sampling,
             },
             (cancel) => {

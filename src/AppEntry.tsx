@@ -38,8 +38,13 @@ export function AppEntry() {
   useEffect(() => {
     let alive = true;
     startup.current ??= (async () => {
+      // Web clients bypass the desktop account picker. Only an explicit web
+      // flag counts: a desktop build with a missing/failed preload must still
+      // fall through to the normal sign-in flow.
+      const isWebClient = typeof window !== 'undefined' &&
+        Boolean(window.__RPGRAPH_WEB_MODE__ || window.rpgraph?.isWebMode);
       const api = window.rpgraph?.accounts;
-      if (loadAccountFeaturePreference() === 'disabled') {
+      if (isWebClient || loadAccountFeaturePreference() === 'disabled') {
         const items = await api?.list() ?? [];
         await api?.useLocal();
         return { mode: 'ready' as const, accounts: items };

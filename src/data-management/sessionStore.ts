@@ -25,7 +25,12 @@ import {
   type ChatGpdChatsByCharacter,
   type PhoneNotesByCharacter,
 } from '../chat/phoneAppsSessions';
+import {
+  normalizeDevicesByCharacter,
+  type DevicesByCharacter,
+} from '../devices/deviceInventory';
 import { currentWorkflowFormatVersion } from '../workflow/version';
+import { DATA_MANAGEMENT_BUDGETS } from './budgets';
 import { createMediaPoolReader, createMediaPoolWriter } from './mediaPool';
 import { runtimeSnapshotForNode } from './checkpointStore';
 import { debugStateFromNodes } from './debugContext';
@@ -69,6 +74,7 @@ export type SessionV2AppState = {
   recentlyUsedEmojis?: string[];
   phoneNotesByCharacter: PhoneNotesByCharacter;
   chatGpdChatsByCharacter: ChatGpdChatsByCharacter;
+  devicesByCharacter: DevicesByCharacter;
 };
 
 export type SessionV2CurrentStateInput = {
@@ -92,6 +98,7 @@ export type SessionV2CurrentStateInput = {
   recentlyUsedEmojis?: string[];
   phoneNotesByCharacter?: PhoneNotesByCharacter;
   chatGpdChatsByCharacter?: ChatGpdChatsByCharacter;
+  devicesByCharacter?: DevicesByCharacter;
 };
 
 function workflowFileToV2(workflow: WorkflowFile): WorkflowFileV2 {
@@ -222,7 +229,18 @@ export function sessionV2FromCurrentState(
       JSON.stringify(parseNpcParticipantSnapshots(state.npcParticipants)),
     );
   }
-  const redactedCheckpoints = state.turnCheckpoints.map((checkpoint) =>
+  // Opening-history checkpoints come from the Storybook and stay; the rest are
+  // capped, because each one snapshots the whole story and so grows with it.
+  const openingHistoryTurnIds = new Set(
+    state.turns.filter((turn) => turn.openingHistory).map((turn) => turn.id),
+  );
+  const persistedCheckpoints = [
+    ...state.turnCheckpoints.filter((checkpoint) => openingHistoryTurnIds.has(checkpoint.turnId)),
+    ...state.turnCheckpoints
+      .filter((checkpoint) => !openingHistoryTurnIds.has(checkpoint.turnId))
+      .slice(-DATA_MANAGEMENT_BUDGETS.maxPersistedCheckpoints),
+  ];
+  const redactedCheckpoints = persistedCheckpoints.map((checkpoint) =>
     checkpointWithConvertedStorybooks(checkpoint, mediaWriter.redactedStorybookJson),
   );
   return {
@@ -262,6 +280,7 @@ export function sessionV2FromCurrentState(
       recentlyUsedEmojis: state.recentlyUsedEmojis ?? [],
       phoneNotesByCharacter: state.phoneNotesByCharacter ?? {},
       chatGpdChatsByCharacter: state.chatGpdChatsByCharacter ?? {},
+      devicesByCharacter: state.devicesByCharacter ?? {},
     },
     ...(debug ? { debug } : {}),
   };
@@ -531,6 +550,7 @@ export function appStateFromSessionV2(session: RpgraphSessionV2): SessionV2AppSt
     recentlyUsedEmojis: session.ui.recentlyUsedEmojis ?? [],
     phoneNotesByCharacter: normalizePhoneNotesByCharacter(session.ui.phoneNotesByCharacter),
     chatGpdChatsByCharacter: normalizeChatGpdChatsByCharacter(session.ui.chatGpdChatsByCharacter),
+    devicesByCharacter: normalizeDevicesByCharacter(session.ui.devicesByCharacter),
   };
 }
 

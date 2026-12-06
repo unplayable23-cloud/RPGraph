@@ -15,7 +15,60 @@ it.each([
 it('roundtrips generated speaker examples and rejects truncated rows', () => {
   const value = { dialogue: [{ quoteId: 1, speakerId: 2 }] };
   expect(parseOutputSpeakerResponse(speakerDataForFormat('toon', value), 'toon')).toEqual(value);
-  expect(() => parseOutputSpeakerResponse('dialogue[2]{quoteId,speakerId}:\n  1,2', 'toon')).toThrow();
+  expect(() => parseOutputSpeakerResponse('dialogue[2]{quoteId,speakerId}:\n  1,2', 'toon')).toThrow(
+    /Expected 2 tabular rows/i,
+  );
+});
+
+it('parses TOON speaker replies with unindented rows, blank lines, fences, or leading prose', () => {
+  expect(
+    parseOutputSpeakerResponse('dialogue[2]{quoteId,speakerId}:\n1,0\n2,3', 'toon'),
+  ).toEqual({
+    dialogue: [
+      { quoteId: 1, speakerId: 0 },
+      { quoteId: 2, speakerId: 3 },
+    ],
+  });
+
+  expect(
+    parseOutputSpeakerResponse('dialogue[2]{quoteId,speakerId}:\n  1,0\n\n  2,3', 'toon'),
+  ).toEqual({
+    dialogue: [
+      { quoteId: 1, speakerId: 0 },
+      { quoteId: 2, speakerId: 3 },
+    ],
+  });
+
+  expect(
+    parseOutputSpeakerResponse('Here is the speaker analysis\n```text\ndialogue[1]{quoteId,speakerId}:\n  1,0\n```', 'toon'),
+  ).toEqual({
+    dialogue: [{ quoteId: 1, speakerId: 0 }],
+  });
+
+  expect(
+    parseOutputSpeakerResponse('Here is the result\ndialogue[1]{quoteId,speakerId}:\n  1,2', 'toon'),
+  ).toEqual({
+    dialogue: [{ quoteId: 1, speakerId: 2 }],
+  });
+
+  expect(
+    parseOutputSpeakerResponse('```json\n{"dialogue":[{"quoteId":1,"speakerId":0}]}\n```', 'toon'),
+  ).toEqual({
+    dialogue: [{ quoteId: 1, speakerId: 0 }],
+  });
+});
+
+it('accepts relaxed unquoted-key JSON objects without mistaking TOON headers for JSON', () => {
+  expect(
+    parseOutputSpeakerResponse('{dialogue: [{quoteId: 1, speakerId: 0}]}', 'json'),
+  ).toEqual({
+    dialogue: [{ quoteId: 1, speakerId: 0 }],
+  });
+
+  // Malformed TOON must surface the TOON error, never JSON.parse("{quoteId,speakerId}").
+  expect(() => parseOutputSpeakerResponse('dialogue[2]{quoteId,speakerId}:\n  1,2', 'toon')).not.toThrow(
+    /Expected property name or '\}' in JSON/i,
+  );
 });
 
 it('records the actual custom prompt without unused input data', () => {

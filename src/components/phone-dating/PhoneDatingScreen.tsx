@@ -18,6 +18,7 @@ import { datingSeekingOrder, datingPhotoLimit, datingGenders, datingGenderLabels
 import { PhoneGalleryScreen } from '../PhoneGalleryScreen';
 import { NodeCustomSelect } from '../../nodes/shared/NodeCustomSelect';
 import './phoneDating.css';
+import { randomId } from '../../utils/randomId';
 
 type Props = {
   profileOnly?: boolean;
@@ -209,7 +210,7 @@ export function PhoneDatingScreen({ characterColors, profileOnly = false, unread
   async function send(id: string, retry = false) {
     if (!owner || isRunning || sending.current) return;
     const message = retry ? failedMessages[id] : incomingMatchMeMessage(ownerId, id, (chatDrafts[id] ?? '').trim(), state,
-      `matchme-outgoing-${crypto.randomUUID()}`, new Date().toISOString());
+      `matchme-outgoing-${randomId()}`, new Date().toISOString());
     if (!message || !message.text) { setError('This conversation needs an active match.'); return; }
     sending.current = true; setBusy(true); setError('');
     setChatDrafts((current) => ({ ...current, [id]: '' }));

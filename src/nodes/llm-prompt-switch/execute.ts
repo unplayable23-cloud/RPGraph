@@ -1,3 +1,4 @@
+import { characterAccountLinkTokens } from '../../chat/accountLinks';
 import { collectRecentReferenceImages } from '../../chat/referenceImages';
 import type { WorkflowNode } from '../../types';
 import {
@@ -14,6 +15,9 @@ import { promptActionConfigs, withPromptActionRuntimeSettingsList } from '../sha
 import { promptCommandConfigs } from '../shared/promptCommands';
 import { runActionAwarePrompt } from '../shared/promptRun';
 import { llmCallLabelSeparator } from '../../llm/callDisplay';
+import { composePromptFromPreset } from '../../prompts/promptPresets';
+import { mergePresetWithWorkflowEngineProtocol } from '../../prompts/workflowEngineContract';
+import { storyCharactersFromNodes } from '../../storybook/runtime';
 import type { ExecuteContext } from '../types';
 
 export const promptSwitchTextHandle = 'text';
@@ -87,13 +91,48 @@ async function runPromptSwitch(node: WorkflowNode, context: ExecuteContext) {
       llmPromptSwitchSelectedPromptSlot: promptSlot,
     });
   }
+  const isNormalRpSlot =
+    outputChannel === 0 && (promptSlot === 1 || (promptSlot === 0 && promptTitles.length === 1));
+  const activePreset = isNormalRpSlot ? context.activePromptPreset : undefined;
+  const workflowPromptBefore = llmPromptSwitchPromptBefores(node.data, outputChannel)[promptSlot] ?? '';
+  const workflowPromptAfter = llmPromptSwitchPromptAfters(node.data, outputChannel)[promptSlot] ?? '';
+  let rawPromptBefore = workflowPromptBefore;
+  let rawPromptAfter = workflowPromptAfter;
+  if (activePreset) {
+    const characters = context.appCharacters ?? storyCharactersFromNodes(context.nodes);
+    const playerChar = context.userControlledCharacterId
+      ? characters.find((entry) => entry.id === context.userControlledCharacterId)
+      : undefined;
+    const primaryNpc = characters.find((entry) => entry.id !== context.userControlledCharacterId);
+    const composed = composePromptFromPreset(activePreset, {
+      user: playerChar?.name,
+      char: primaryNpc?.name,
+    });
+    rawPromptBefore = composed.before;
+    // Reuses the shared builder so Fotogram/OnlyFriends/MatchMe links (which
+    // address by profile name, not character name) and the second WhatsUp name
+    // are all included. The old hand-rolled list covered WhatsUp only, so the
+    // model had no way to address the other apps.
+    const accountLinks = characters.flatMap((entry) =>
+      Object.values(characterAccountLinkTokens(entry)).filter(
+        (token): token is string => typeof token === 'string' && token.length > 0,
+      ),
+    );
+    rawPromptAfter = mergePresetWithWorkflowEngineProtocol({
+      presetBefore: composed.before,
+      presetAfter: composed.after,
+      workflowBefore: workflowPromptBefore,
+      workflowAfter: workflowPromptAfter,
+      accountLinks,
+    });
+  }
   const promptBefore = resolveWorkflowVariables(
-    llmPromptSwitchPromptBefores(node.data, outputChannel)[promptSlot] ?? '',
+    rawPromptBefore,
     context.settingsValueDefinitions,
     context.settingsValues,
   );
   const promptAfter = resolveWorkflowVariables(
-    llmPromptSwitchPromptAfters(node.data, outputChannel)[promptSlot] ?? '',
+    rawPromptAfter,
     context.settingsValueDefinitions,
     context.settingsValues,
   );
@@ -166,6 +205,7 @@ async function runPromptSwitch(node: WorkflowNode, context: ExecuteContext) {
     commandConfigs: promptCommandConfigs(node.data.llmPromptCommands),
     streamsVisibleOutput,
     contributesToTokenCalibration: true,
+    samplerOverrides: activePreset?.samplers,
     onDebug: (debug) => context.updateRuntimeData(node.id, {
       llmPromptSwitchDebug: { ...debug, ...selectionDebug },
     }),

@@ -2,7 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c1320" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="RPGraph" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/icon-192.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <title>RPgraph Studio</title>
     <!-- The startup splash is inlined so it paints before the app bundle loads.
          src/app/startupSplash.ts shows and dismisses it. -->
@@ -41,7 +50,7 @@
       .startup-splash-name strong { color: #b29ce3; font-weight: 750; }
       /* Fills over the two-second minimum the splash stays visible. */
       .startup-splash-bar {
-        width: 440px;
+        width: min(440px, calc(100vw - 48px));
         height: 4px;
         overflow: hidden;
         border-radius: 2px;

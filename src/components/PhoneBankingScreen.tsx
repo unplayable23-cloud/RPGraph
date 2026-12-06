@@ -15,6 +15,7 @@ import { normalizePhoneName } from '../chat/phoneMessages';
 import { formatRpDateTimeParts } from '../workflow';
 import { CharacterAvatar } from './CharacterAvatar';
 import { appDialogCoversPhone } from './phoneEscape';
+import { copyTextToClipboard } from '../utils/clipboard';
 
 type PhoneBankingScreenProps = {
   owner?: StorybookCharacter;
@@ -198,7 +199,7 @@ export function PhoneBankingScreen({
     if (!owner) return;
     const ibanText = `RPB-${cardNumber}-${owner.name.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4)}`;
     try {
-      await navigator.clipboard.writeText(ibanText);
+      await copyTextToClipboard(ibanText);
       setCopiedCard(true);
     } catch {
       setCopiedCard(false);

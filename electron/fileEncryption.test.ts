@@ -71,7 +71,10 @@ async function filesystemHarness(accountPassword?: string) {
     workspaceProtection: require('./workspaceProtection.cjs').createWorkspaceProtection(),
     npcLibraryService: { reload: vi.fn(async () => {}) },
     filesDirectory: () => path.join(root, 'files'),
-    storedFileDirectory: (storage: string) => path.join(root, storage),
+    savesDirectory: () => path.join(root, 'files', 'saves'),
+    lorebooksDirectory: () => path.join(root, 'files', 'lorebooks'),
+    storedFileDirectory: (storage: string) => storage === 'saves' || storage === 'lorebooks'
+      ? path.join(root, 'files', storage) : path.join(root, storage),
     workflowStateFilePath: () => path.join(root, 'workflow-state.json'),
     importedDefaultFileNamesFromState: () => [],
     validatedStoredFileName: (name: string) => path.basename(name),
@@ -125,7 +128,9 @@ it.each(cases.flatMap(value => [false, true].map(chosenPath => ({ ...value, chos
     expect(fileName).toMatch(new RegExp(`^${prefix}[A-Za-z0-9_-]+\\.json$`));
     expect(fileName).not.toContain(request.name);
     const folder = path.dirname(saved.filePath);
-    const storage = kind === 'CharacterCard' && !chosenPath ? 'characters' : 'files';
+    const storage = chosenPath ? 'files'
+      : kind === 'CharacterCard' ? 'characters'
+      : kind === 'Session' ? 'saves' : 'files';
     const files = await disk.list(folder, storage);
     expect(files[0]).toMatchObject({ fileName, name: request.name, compatible: true });
     for (const decrypt of [disk.context.decryptWorkflow, disk.context.decryptStorybook,

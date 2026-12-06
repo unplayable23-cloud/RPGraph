@@ -35,37 +35,53 @@ const appIcons: Record<PhoneBannerApp, ReactNode> = {
   whatsup: (
     <svg {...iconStroke} strokeWidth="2">
       <path d="M18.8 5.2A8.9 8.9 0 0 0 4.7 15.9L3.4 20.4l4.7-1.2A8.9 8.9 0 1 0 18.8 5.2Z" />
+      <circle cx="9" cy="12" r="1" fill="currentColor" stroke="none" />
+      <circle cx="12.2" cy="12" r="1" fill="currentColor" stroke="none" />
+      <circle cx="15.4" cy="12" r="1" fill="currentColor" stroke="none" />
     </svg>
   ),
   banking: (
     <svg {...iconStroke} strokeWidth="1.8">
-      <path d="M3 9 12 4l9 5" />
-      <path d="M4 9h16" />
-      <path d="M6 11v7M10 11v7M14 11v7M18 11v7" />
-      <path d="M3 20h18" />
+      <path d="M3 9.5 12 4.5l9 5" />
+      <path d="M4.5 9.5h15" />
+      <path d="M6.5 12v6M12 12v6M17.5 12v6" />
+      <path d="M4 20.5h16" />
+      <circle cx="18.4" cy="5.4" r="1.7" fill="#ffd166" stroke="none" />
     </svg>
   ),
   fotogram: (
     <svg {...iconStroke} strokeWidth="1.8">
-      <rect x="3" y="3" width="18" height="18" rx="5" />
-      <circle cx="12" cy="12" r="4" />
-      <circle cx="17.2" cy="6.8" r="1" />
+      <path d="M4 9.5V6.8A2.8 2.8 0 0 1 6.8 4h2.7M14.5 4h2.7A2.8 2.8 0 0 1 20 6.8v2.7M20 14.5v2.7a2.8 2.8 0 0 1-2.8 2.8h-2.7M9.5 20H6.8A2.8 2.8 0 0 1 4 17.2v-2.7" />
+      <circle cx="12" cy="12" r="3.6" />
+      <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />
     </svg>
   ),
-  onlyfriends: <span className="phone-onlyfriends-monogram">OF</span>,
+  onlyfriends: (
+    <svg {...iconStroke} strokeWidth="1.8">
+      <circle cx="9.3" cy="12" r="4.6" />
+      <circle cx="14.7" cy="12" r="4.6" />
+      <path d="M12 15.4c-1.1-1.2-1.9-2.1-1.9-3a1.65 1.65 0 0 1 3.8 0c0 .9-.8 1.8-1.9 3Z" fill="currentColor" stroke="none" />
+    </svg>
+  ),
   matchme: (
     <svg {...iconStroke} strokeWidth="1.8">
       <path d="M19 13.5c1.2-1.3 1.8-2.7 1.8-3.9A4.1 4.1 0 0 0 12 6.9a4.1 4.1 0 0 0-8.8 2.7c0 1.2.6 2.6 1.8 3.9l7 6.8Z" />
+      <path d="M4.5 12.3h3.4l1.1-2 1.7 3.8 1.1-1.8h3.7" />
     </svg>
   ),
   notes: (
     <svg {...iconStroke} strokeWidth="1.8">
-      <path d="M5 3h11l3 3v15a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" />
-      <path d="M15 3v4h4" />
-      <path d="M8 11h8M8 15h8M8 19h5" />
+      <path d="M6 3.5h8l4 4V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" />
+      <path d="M14 3.5V8h4" />
+      <path d="m9.3 15.7 4.6-4.6 2 2-4.6 4.6-2.5.7Z" />
     </svg>
   ),
-  ai: 'AI',
+  ai: (
+    <svg {...iconStroke} strokeWidth="1.8">
+      <path d="M4.5 5.5h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9.5L6 20.5V16.5h-.5a1 1 0 0 1-1-1v-8a2 2 0 0 1 2-2Z" />
+      <path d="M12 8.2c.3 1.5.9 2.1 2.4 2.4-1.5.3-2.1.9-2.4 2.4-.3-1.5-.9-2.1-2.4-2.4 1.5-.3 2.1-.9 2.4-2.4Z" fill="currentColor" stroke="none" />
+    </svg>
+  ),
 };
 
 const appIconClassNames: Record<PhoneBannerApp, string> = {

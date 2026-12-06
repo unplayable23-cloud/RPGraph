@@ -39,7 +39,11 @@ type LoadedRpgraphFile = {
 
 declare global {
   interface Window {
+    /** Set by electron/webRpgraphBridge.js when the UI runs in a browser. */
+    __RPGRAPH_WEB_MODE__?: boolean;
     rpgraph: {
+      isDesktopApp?: boolean;
+      isWebMode?: boolean;
       chatgpt: {
         state: () => Promise<ChatGPTState>;
         signIn: (profileId?: string) => Promise<ChatGPTState>;
@@ -98,6 +102,13 @@ declare global {
         height: number;
         referenceImages?: string[];
   aspectRatio?: string;
+      }) => Promise<{ images: string[] }>;
+      /** Standard OpenAI Images API; no reference images and no model catalogue. */
+      generateOpenAiCompatibleImages: (request: {
+        connection: ConnectionPreset;
+        prompt: string;
+        width: number;
+        height: number;
       }) => Promise<{ images: string[] }>;
       generateVeniceImages: (request: {
         connection: ConnectionPreset;
@@ -161,7 +172,11 @@ declare global {
       reloadNpcLibrary: (activeStorybookFileNames?: string[]) => Promise<NpcLibrarySnapshot>;
       setWorkspaceProtection: (password: string) => Promise<NpcLibrarySnapshot>;
       onNpcLibraryChanged: (callback: () => void) => () => void;
-      openNpcLibraryFolder: () => Promise<{ path: string }>;
+      openNpcLibraryFolder: (setId?: string) => Promise<{ path: string }>;
+      createNpcLibrarySet: (name: string) => Promise<{ set: import('./characters/npcLibrary').NpcLibrarySetInfo; snapshot: NpcLibrarySnapshot }>;
+      duplicateNpcLibrarySet: (sourceSetId: string, newName?: string) => Promise<{ set: import('./characters/npcLibrary').NpcLibrarySetInfo; snapshot: NpcLibrarySnapshot }>;
+      renameNpcLibrarySet: (setId: string, newName: string) => Promise<{ set: import('./characters/npcLibrary').NpcLibrarySetInfo; snapshot: NpcLibrarySnapshot }>;
+      deleteNpcLibrarySet: (setId: string) => Promise<{ snapshot: NpcLibrarySnapshot }>;
       saveNamedWorkflow: (
         name: string,
         workflow: WorkflowFile,
@@ -203,14 +218,21 @@ declare global {
           protection: 'plain' | 'encrypted';
           password: string;
         }
+        | {
+          kind: 'lorebook';
+          name: string;
+          lorebook: unknown;
+          protection: 'plain';
+          password: string;
+        }
       ) => Promise<{
         canceled: boolean;
         filePath?: string;
         fileName?: string;
         name?: string;
       }>;
-      loadFile: (fileName: string, password?: string, storage?: 'files' | 'characters' | 'npc-characters' | 'account-npc-characters') => Promise<LoadedRpgraphFile>;
-      tryLoadFile: (fileName: string, password?: string, storage?: 'files' | 'characters' | 'npc-characters' | 'account-npc-characters') => Promise<LoadedRpgraphFile | null>;
+      loadFile: (fileName: string, password?: string, storage?: 'files' | 'saves' | 'lorebooks' | 'characters' | 'npc-characters' | 'account-npc-characters') => Promise<LoadedRpgraphFile>;
+      tryLoadFile: (fileName: string, password?: string, storage?: 'files' | 'saves' | 'lorebooks' | 'characters' | 'npc-characters' | 'account-npc-characters') => Promise<LoadedRpgraphFile | null>;
       loadFilePath: (filePath: string, password?: string) => Promise<LoadedRpgraphFile>;
       tryLoadFilePath: (filePath: string, password?: string) => Promise<LoadedRpgraphFile | null>;
       selectFile: () => Promise<{
@@ -241,7 +263,7 @@ declare global {
         canceled: boolean;
         images: SelectedImageFile[];
       }>;
-      deleteFile: (fileName: string, storage?: 'files' | 'characters' | 'npc-characters' | 'account-npc-characters') => Promise<{ fileName: string }>;
+      deleteFile: (fileName: string, storage?: 'files' | 'saves' | 'lorebooks' | 'characters' | 'npc-characters' | 'account-npc-characters') => Promise<{ fileName: string }>;
       loadTextFile: () => Promise<{
         canceled: boolean;
         fileName?: string;
@@ -479,6 +501,13 @@ declare global {
         password: string,
         overwrite?: boolean,
       ) => Promise<{ fileName: string; name: string; filePath: string; conflict?: boolean }>;
+      saveLorebook: (
+        name: string,
+        lorebook: unknown,
+        protection: 'plain' | 'encrypted',
+        password: string,
+        overwrite?: boolean,
+      ) => Promise<{ fileName: string; name: string; filePath: string; conflict?: boolean }>;
       saveCharacter: (
         name: string,
         characterCard: RpCharacterCard,
@@ -486,6 +515,7 @@ declare global {
         password: string,
         overwrite?: boolean,
         destination?: 'characters' | 'npc-characters' | 'account-npc-characters',
+        npcSetId?: string,
       ) => Promise<{ fileName: string; name: string; filePath: string; conflict?: boolean }>;
       saveCurrentSession: (
         filePath: string,
@@ -501,6 +531,28 @@ declare global {
       onWindowCleanupBeforeClose: (callback: () => void | Promise<void>) => () => void;
       finishWindowCloseCleanup: () => Promise<void>;
       setZoomFactor: (zoomFactor: number) => void;
+      webServer?: {
+        getStatus: () => Promise<{
+          running: boolean;
+          port: number;
+          host: string;
+          autoStart: boolean;
+          ips: string[];
+          url: string;
+          localUrl: string;
+        }>;
+        start: (options?: { port?: number; host?: string }) => Promise<{
+          running: boolean;
+          port: number;
+          host: string;
+          autoStart: boolean;
+          ips: string[];
+          url: string;
+          localUrl: string;
+        }>;
+        stop: () => Promise<boolean>;
+        saveConfig: (config: { port?: number; autoStart?: boolean }) => Promise<void>;
+      };
     };
   }
 }

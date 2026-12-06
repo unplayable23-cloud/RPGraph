@@ -1,3 +1,8 @@
+import {
+  isNpcSetSelectionByStorybook,
+  parseNpcSetSelectionByStorybook,
+  type NpcSetSelectionByStorybook,
+} from './characters/npcLibrarySets';
 import { normalizeTextEffects, type TextEffectsSettings } from './chat/textEffects';
 import { getAccountPassword } from './accounts/accountSession';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
@@ -29,6 +34,11 @@ import {
   type ModelAssignments,
 } from './llm/modelAssignments';
 import { chatGpdModels, type ChatGpdModel } from './chat/useChatGpdPhoneApp';
+import {
+  sanitizeActivePromptPresetId,
+  sanitizePromptPresets,
+  type PromptPreset,
+} from './prompts/promptPresets';
 
 const defaultDisplayLanguage = 'German';
 const defaultTokenEstimateBytesPerToken = 3;
@@ -628,6 +638,7 @@ function normalizedConnectionPreset(connection: ConnectionPreset): ConnectionPre
       ? defaultConnectionReasoningEffort
       : validConnectionReasoningEffort(connection.reasoningEffort),
     vision: kind === 'comfyui' ? false : connection.vision ?? false,
+    imageGeneration: kind === 'comfyui' ? false : connection.imageGeneration ?? false,
     temperature: kind === 'comfyui'
       ? undefined
       : validSamplingValue(connection.temperature, 0, 2) ?? defaultConnectionSampling.temperature,
@@ -640,6 +651,11 @@ function normalizedConnectionPreset(connection: ConnectionPreset): ConnectionPre
     frequencyPenalty: kind === 'comfyui'
       ? undefined
       : validSamplingValue(connection.frequencyPenalty, -2, 2) ?? defaultConnectionSampling.frequencyPenalty,
+    maxTokens: kind === 'comfyui'
+      ? undefined
+      : typeof connection.maxTokens === 'number' && Number.isFinite(connection.maxTokens) && connection.maxTokens > 0
+        ? Math.trunc(connection.maxTokens)
+        : undefined,
   };
 }
 
@@ -709,7 +725,8 @@ function isConnectionPreset(value: unknown): value is ConnectionPreset {
         ))) &&
     (connection.reasoningEffort === undefined ||
       connectionReasoningEfforts.includes(connection.reasoningEffort as ConnectionReasoningEffort)) &&
-    (connection.vision === undefined || typeof connection.vision === 'boolean')
+    (connection.vision === undefined || typeof connection.vision === 'boolean') &&
+    (connection.imageGeneration === undefined || typeof connection.imageGeneration === 'boolean')
   );
 }
 
@@ -764,7 +781,19 @@ function isPromptActionRuntimeSettings(value: unknown) {
   );
 }
 
-function isAppSettings(value: unknown): value is AppSettings {
+export function parsePromptPresetsFromSettings(options: {
+  promptPresets?: unknown;
+  activePromptPresetId?: unknown;
+}): { promptPresets: PromptPreset[]; activePromptPresetId: string | undefined } {
+  const promptPresets = sanitizePromptPresets(options.promptPresets);
+  const activePromptPresetId = sanitizeActivePromptPresetId(
+    options.activePromptPresetId,
+    promptPresets,
+  );
+  return { promptPresets, activePromptPresetId };
+}
+
+export function isAppSettings(value: unknown): value is AppSettings {
   if (!value || typeof value !== 'object') {
     return false;
   }
@@ -805,6 +834,10 @@ function isAppSettings(value: unknown): value is AppSettings {
     isPromptActionCustomPresets(settings.options.promptActionCustomPresets) &&
     isPromptActionRuntimeSettings(settings.options.promptActionSettings) &&
     isStringRecord(settings.options.promptTextCustomPresets) &&
+    (settings.options.refusedNpcCandidates === undefined ||
+      (Array.isArray(settings.options.refusedNpcCandidates) &&
+        settings.options.refusedNpcCandidates.every((name) => typeof name === 'string'))) &&
+    isNpcSetSelectionByStorybook(settings.options.npcSetSelectionByStorybook) &&
     (settings.options.chatTextBrightness === undefined ||
       (typeof settings.options.chatTextBrightness === 'number' &&
         Number.isFinite(settings.options.chatTextBrightness))) &&
@@ -923,7 +956,15 @@ type AppSettingsState = {
   promptActionSettings: PromptActionRuntimeSettings;
   setPromptActionSettings: Dispatch<SetStateAction<PromptActionRuntimeSettings>>;
   promptTextCustomPresets: Record<string, string>;
+  refusedNpcCandidates: string[];
+  setRefusedNpcCandidates: (updater: (current: string[]) => string[]) => void;
+  npcSetSelectionByStorybook: NpcSetSelectionByStorybook;
+  setNpcSetSelectionByStorybook: Dispatch<SetStateAction<NpcSetSelectionByStorybook>>;
   setPromptTextCustomPresets: Dispatch<SetStateAction<Record<string, string>>>;
+  promptPresets: PromptPreset[];
+  setPromptPresets: Dispatch<SetStateAction<PromptPreset[]>>;
+  activePromptPresetId: string | undefined;
+  setActivePromptPresetId: Dispatch<SetStateAction<string | undefined>>;
   textEffects: TextEffectsSettings;
   setTextEffects: Dispatch<SetStateAction<TextEffectsSettings>>;
   chatTextBrightness: number;
@@ -1021,6 +1062,10 @@ export function useAppSettings(): AppSettingsState {
   const [promptActionCustomPresets, setPromptActionCustomPresets] = useState<PromptActionConfig[]>([]);
   const [promptActionSettings, setPromptActionSettings] = useState<PromptActionRuntimeSettings>({});
   const [promptTextCustomPresets, setPromptTextCustomPresets] = useState<Record<string, string>>({});
+  const [refusedNpcCandidates, setRefusedNpcCandidates] = useState<string[]>([]);
+  const [npcSetSelectionByStorybook, setNpcSetSelectionByStorybook] = useState<NpcSetSelectionByStorybook>({});
+  const [promptPresets, setPromptPresets] = useState<PromptPreset[]>([]);
+  const [activePromptPresetId, setActivePromptPresetId] = useState<string | undefined>(undefined);
   const [textEffects, setTextEffects] = useState(() => normalizeTextEffects());
   const [chatTextBrightness, setChatTextBrightness] = useState(defaultChatTextBrightness);
   const [chatColorIntensity, setChatColorIntensity] = useState(defaultChatColorIntensity);
@@ -1133,6 +1178,17 @@ export function useAppSettings(): AppSettingsState {
         setPromptActionCustomPresets(promptActionConfigs(result.settings.options.promptActionCustomPresets));
         setPromptActionSettings(promptActionRuntimeSettings(result.settings.options.promptActionSettings));
         setPromptTextCustomPresets(workflowVariableRecord(result.settings.options.promptTextCustomPresets));
+        setRefusedNpcCandidates(
+          Array.isArray(result.settings.options.refusedNpcCandidates)
+            ? result.settings.options.refusedNpcCandidates.filter((name): name is string => typeof name === 'string')
+            : [],
+        );
+        setNpcSetSelectionByStorybook(
+          parseNpcSetSelectionByStorybook(result.settings.options.npcSetSelectionByStorybook),
+        );
+        const loadedPromptPresets = parsePromptPresetsFromSettings(result.settings.options);
+        setPromptPresets(loadedPromptPresets.promptPresets);
+        setActivePromptPresetId(loadedPromptPresets.activePromptPresetId);
         setTextEffects(normalizeTextEffects(result.settings.options.textEffects));
         setChatTextBrightness(validChatAppearancePercent(result.settings.options.chatTextBrightness, defaultChatTextBrightness));
         setChatColorIntensity(validChatAppearancePercent(result.settings.options.chatColorIntensity, defaultChatColorIntensity));
@@ -1241,6 +1297,10 @@ export function useAppSettings(): AppSettingsState {
         promptActionCustomPresets: promptActionSaveConfigs(promptActionCustomPresets),
         promptActionSettings: promptActionRuntimeSettings(promptActionSettings),
         promptTextCustomPresets,
+        refusedNpcCandidates,
+        npcSetSelectionByStorybook,
+        promptPresets,
+        ...(activePromptPresetId ? { activePromptPresetId } : {}),
         textEffects: normalizeTextEffects(textEffects),
         chatTextBrightness: validChatAppearancePercent(chatTextBrightness, defaultChatTextBrightness),
         chatColorIntensity: validChatAppearancePercent(chatColorIntensity, defaultChatColorIntensity),
@@ -1318,6 +1378,10 @@ export function useAppSettings(): AppSettingsState {
     promptActionCustomPresets,
     promptActionSettings,
     promptTextCustomPresets,
+    refusedNpcCandidates,
+    npcSetSelectionByStorybook,
+    promptPresets,
+    activePromptPresetId,
     textEffects,
     chatTextBrightness,
     chatColorIntensity,
@@ -1381,7 +1445,15 @@ export function useAppSettings(): AppSettingsState {
     promptActionSettings,
     setPromptActionSettings,
     promptTextCustomPresets,
+    refusedNpcCandidates,
+    setRefusedNpcCandidates,
+    npcSetSelectionByStorybook,
+    setNpcSetSelectionByStorybook,
     setPromptTextCustomPresets,
+    promptPresets,
+    setPromptPresets,
+    activePromptPresetId,
+    setActivePromptPresetId,
     textEffects,
     setTextEffects,
     chatTextBrightness,

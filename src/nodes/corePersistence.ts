@@ -70,6 +70,26 @@ function preservedData(data: WorkflowNodeData, preview: string, fields: Partial<
   return { ...baseData(data, preview), ...fields } as WorkflowNodeData;
 }
 
+
+function lorebookInjectionSettingsForPersistence(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  return {
+    sectionLabel: typeof record.sectionLabel === 'string' && record.sectionLabel.trim() ? record.sectionLabel : undefined,
+    includeBeforeContext: typeof record.includeBeforeContext === 'boolean' ? record.includeBeforeContext : undefined,
+    includeAfterContext: typeof record.includeAfterContext === 'boolean' ? record.includeAfterContext : undefined,
+  };
+}
+
+function lorebookGlobalFileNamesForPersistence(data: { lorebookGlobalFileNames?: unknown }) {
+  const names = Array.isArray(data.lorebookGlobalFileNames)
+    ? data.lorebookGlobalFileNames.filter((name): name is string => typeof name === 'string' && name.trim().length > 0)
+    : [];
+  return names.length > 0 ? names : undefined;
+}
+
 export const corePersistence: Record<CoreNodeType, CorePersistence> = {
   input: {
     saveData: (data) => preservedData(data, 'Waiting for input ...', {
@@ -270,6 +290,50 @@ export const corePersistence: Record<CoreNodeType, CorePersistence> = {
     }),
     hydrateData: (data) => preservedData(data, data.writeTextValue ? 'Text ready' : 'No text written', {
       writeTextValue: data.writeTextValue ?? '',
+    }),
+  },
+  'story-memory': {
+    saveData: (data) => preservedData(data, data.storyMemoryState?.summaryText ? 'Story memory saved' : 'No story memory yet', {
+      connectionId: data.connectionId,
+      storyMemoryState: data.storyMemoryState,
+      storyMemoryInterval: data.storyMemoryInterval,
+      storyMemoryPrompt: data.storyMemoryPrompt,
+      runAfterRpOutput: data.runAfterRpOutput ?? true,
+    }),
+    hydrateData: (data, context) => preservedData(data, data.storyMemoryState?.summaryText ? 'Story memory saved' : 'No story memory yet', {
+      connectionId: connectionId(data, context),
+      storyMemoryState: data.storyMemoryState,
+      storyMemoryInterval: data.storyMemoryInterval,
+      storyMemoryPrompt: data.storyMemoryPrompt,
+      runAfterRpOutput: data.runAfterRpOutput ?? true,
+    }),
+  },
+  'character-memory': {
+    saveData: (data) => preservedData(data, data.characterMemoryState ? 'Character memories saved' : 'No memories stored yet', {
+      connectionId: data.connectionId,
+      characterMemoryState: data.characterMemoryState,
+      characterMemoryInterval: data.characterMemoryInterval,
+      runAfterRpOutput: data.runAfterRpOutput ?? true,
+    }),
+    hydrateData: (data, context) => preservedData(data, data.characterMemoryState ? 'Character memories saved' : 'No memories stored yet', {
+      connectionId: connectionId(data, context),
+      characterMemoryState: data.characterMemoryState,
+      characterMemoryInterval: data.characterMemoryInterval,
+      runAfterRpOutput: data.runAfterRpOutput ?? true,
+    }),
+  },
+  lorebook: {
+    saveData: (data) => preservedData(data, data.lorebookFileNames?.length ? 'Lorebook references saved' : 'No lorebook loaded', {
+      lorebookFileNames: data.lorebookFileNames ?? [],
+      lorebookGlobalFileNames: lorebookGlobalFileNamesForPersistence(data),
+      lorebookInjectionSettings: lorebookInjectionSettingsForPersistence(data.lorebookInjectionSettings),
+    }),
+    hydrateData: (data) => preservedData(data, data.lorebookFileNames?.length || data.lorebookGlobalFileNames?.length ? 'Lorebook references saved' : 'No lorebook loaded', {
+      lorebookFileNames: Array.isArray(data.lorebookFileNames)
+        ? data.lorebookFileNames.filter((name) => typeof name === 'string')
+        : [],
+      lorebookGlobalFileNames: lorebookGlobalFileNamesForPersistence(data) ?? [],
+      lorebookInjectionSettings: lorebookInjectionSettingsForPersistence(data.lorebookInjectionSettings),
     }),
   },
   'memory-slot': {

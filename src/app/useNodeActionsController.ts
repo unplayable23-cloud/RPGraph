@@ -64,7 +64,11 @@ type TextDialogView =
   | 'character-stats-chart'
   | 'history-time-response'
   | 'event-manager-response'
-  | 'event-manager-appointments';
+  | 'event-manager-appointments'
+  | 'lorebook-editor'
+  | 'lorebook-inspector'
+  | 'story-memory'
+  | 'character-memory';
 
 type UseNodeActionsControllerOptions = {
   nodesRef: { current: WorkflowNode[] };
@@ -88,6 +92,7 @@ type UseNodeActionsControllerOptions = {
   nodeLlm: NodeLlmApi;
   activeTokenEstimateBytesPerToken: number;
   promptActionSettings: PromptActionRuntimeSettings;
+  activePromptPreset?: import('../prompts/promptPresets').PromptPreset;
   workflowSettingsValuesForGraph: () => Record<string, string>;
   setWorkflowVariablesFromCommands: (commands: WorkflowVariableSetCommand[]) => void;
   rpDateTimeFormat: RpDateTimeFormat;
@@ -104,6 +109,24 @@ type UseNodeActionsControllerOptions = {
   runCustomNodeButton: (nodeId: string, label: string) => Promise<void>;
   loadStorybookFile: (nodeId: string) => Promise<boolean>;
   importSillyTavernCharacter: (nodeId: string) => Promise<void>;
+  /** Opens the Lorebook picker dialog for the node (adds/replaces references). */
+  openLorebookPicker: (nodeId: string) => Promise<void>;
+  /** Opens the Lorebook editor dialog for the node's primary book. */
+  openLorebookEditor: (nodeId: string) => void;
+  /** Opens the activation inspector for the node. */
+  showLorebookInspector: (nodeId: string) => void;
+  /** Opens the Story Memory editor view. */
+  showStoryMemory: (nodeId: string) => void;
+  /** Forces a story-memory update now. */
+  refreshStoryMemory: (nodeId: string) => Promise<void>;
+  /** Resets story memory after confirmation. */
+  resetStoryMemory: (nodeId: string) => Promise<void>;
+  /** Sets the durable summary text (switches to manual mode). */
+  setStoryMemoryText: (nodeId: string, text: string) => void;
+  /** Opens the Character Memory editor view. */
+  showCharacterMemory: (nodeId: string) => void;
+  /** Resets character memories (one character or all). */
+  resetCharacterMemory: (nodeId: string, characterId: string | null) => Promise<void>;
 };
 
 export function useNodeActionsController({
@@ -127,6 +150,7 @@ export function useNodeActionsController({
   nodeLlm,
   activeTokenEstimateBytesPerToken,
   promptActionSettings,
+  activePromptPreset,
   workflowSettingsValuesForGraph,
   setWorkflowVariablesFromCommands,
   rpDateTimeFormat,
@@ -143,6 +167,15 @@ export function useNodeActionsController({
   runCustomNodeButton,
   loadStorybookFile,
   importSillyTavernCharacter,
+  openLorebookPicker,
+  openLorebookEditor,
+  showLorebookInspector,
+  showStoryMemory,
+  refreshStoryMemory,
+  resetStoryMemory,
+  setStoryMemoryText,
+  showCharacterMemory,
+  resetCharacterMemory,
 }: UseNodeActionsControllerOptions) {
   function changePromptConnection(nodeId: string, value: string) {
     const node = nodesRef.current.find((entry) => entry.id === nodeId);
@@ -570,6 +603,7 @@ export function useNodeActionsController({
             textMetrics: new TextMetricsApi(activeTokenEstimateBytesPerToken),
             updateRuntimeNode,
             promptActionSettings,
+            activePromptPreset,
             settingsValues: workflowSettingsValuesForGraph(),
             settingsValueDefinitions: settingsValueDefinitionsRef.current,
             onWorkflowVariablesSet: setWorkflowVariablesFromCommands,
@@ -921,6 +955,15 @@ export function useNodeActionsController({
     changeTextRouterNumberOutputCount,
     changeTextSelectorMode,
     changeTextSelectorInputCount,
+    openLorebookPicker,
+    openLorebookEditor,
+    showLorebookInspector,
+    showStoryMemory,
+    refreshStoryMemory,
+    resetStoryMemory,
+    setStoryMemoryText,
+    showCharacterMemory,
+    resetCharacterMemory: (nodeId) => resetCharacterMemory(nodeId, null),
     textPreview: showNodeText,
     showJson: setJsonDialogNodeId,
     showCharacterStatsContext: (nodeId) => openTextDialog('character-stats-context', nodeId),

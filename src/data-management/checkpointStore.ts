@@ -65,6 +65,21 @@ export const coreNodeDataPolicies: NodeDataPolicyByType = {
     runtime: ['preview', 'storybookStatus'],
     checkpoint: ['storybookJson'],
   },
+  lorebook: {
+    persisted: ['lorebookFileNames', 'lorebookGlobalFileNames', 'lorebookInjectionSettings'],
+    runtime: ['preview', 'lorebookStatus', 'lorebookActivation'],
+    checkpoint: [],
+  },
+  'story-memory': {
+    persisted: ['storyMemoryInterval', 'storyMemoryPrompt'],
+    runtime: ['preview', 'storyMemoryStatus'],
+    checkpoint: ['storyMemoryState'],
+  },
+  'character-memory': {
+    persisted: ['characterMemoryInterval'],
+    runtime: ['preview', 'characterMemoryStatus'],
+    checkpoint: ['characterMemoryState'],
+  },
   'rp-storybook-editor': {
     persisted: ['storybookJson'],
     runtime: ['preview', 'storybookStatus'],

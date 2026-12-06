@@ -103,19 +103,113 @@ export function useNpcLibrary() {
     void load(true);
   }, [load]);
 
-  const openFolder = useCallback(async () => {
+  const openFolder = useCallback(async (setId?: string) => {
     try {
       if (!window.rpgraph?.openNpcLibraryFolder) {
         setStatus('The user NPC folder is unavailable in browser mode.');
         return;
       }
-      const result = await window.rpgraph.openNpcLibraryFolder();
+      const result = await window.rpgraph.openNpcLibraryFolder(setId);
       setStatus(`Opened ${result.path}`);
     } catch (error) {
       setStatus(`Unable to open NPC folder: ${error instanceof Error ? error.message : String(error)}`);
     }
   }, []);
 
-  return { snapshot, open, loading, status, show, close: () => setOpen(false),
-    reload: () => load(true), openFolder, setGamePassword, setActiveStorybooks };
+  const createSet = useCallback(async (name: string) => {
+    if (!window.rpgraph?.createNpcLibrarySet) {
+      throw new Error('NPC sets are unavailable in browser mode.');
+    }
+    setLoading(true);
+    setStatus('');
+    try {
+      const result = await window.rpgraph.createNpcLibrarySet(name);
+      setSnapshot(result.snapshot);
+      setStatus(`Created NPC set "${result.set.name}".`);
+      return result.set;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setStatus(`Unable to create NPC set: ${message}`);
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const duplicateSet = useCallback(async (sourceSetId: string, newName?: string) => {
+    if (!window.rpgraph?.duplicateNpcLibrarySet) {
+      throw new Error('Duplicating NPC sets is unavailable in browser mode.');
+    }
+    setLoading(true);
+    setStatus('');
+    try {
+      const result = await window.rpgraph.duplicateNpcLibrarySet(sourceSetId, newName);
+      setSnapshot(result.snapshot);
+      setStatus(`Duplicated into NPC set "${result.set.name}" (${result.set.characterCount} character${result.set.characterCount === 1 ? '' : 's'}).`);
+      return result.set;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setStatus(`Unable to duplicate NPC set: ${message}`);
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const renameSet = useCallback(async (setId: string, newName: string) => {
+    if (!window.rpgraph?.renameNpcLibrarySet) {
+      throw new Error('Renaming NPC sets is unavailable in browser mode.');
+    }
+    setLoading(true);
+    setStatus('');
+    try {
+      const result = await window.rpgraph.renameNpcLibrarySet(setId, newName);
+      setSnapshot(result.snapshot);
+      setStatus(`Renamed NPC set to "${result.set.name}".`);
+      return result.set;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setStatus(`Unable to rename NPC set: ${message}`);
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const deleteSet = useCallback(async (setId: string) => {
+    if (!window.rpgraph?.deleteNpcLibrarySet) {
+      throw new Error('Deleting NPC sets is unavailable in browser mode.');
+    }
+    setLoading(true);
+    setStatus('');
+    try {
+      const result = await window.rpgraph.deleteNpcLibrarySet(setId);
+      setSnapshot(result.snapshot);
+      setStatus('Deleted NPC set.');
+      return result.snapshot;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setStatus(`Unable to delete NPC set: ${message}`);
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return {
+    snapshot,
+    open,
+    loading,
+    status,
+    show,
+    close: () => setOpen(false),
+    reload: () => load(true),
+    openFolder,
+    createSet,
+    duplicateSet,
+    renameSet,
+    deleteSet,
+    setGamePassword,
+    setActiveStorybooks,
+  };
 }

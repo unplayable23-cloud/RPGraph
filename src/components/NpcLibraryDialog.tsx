@@ -5,7 +5,12 @@ import { migratedProfileName } from '../characters/character';
 import type { NpcParticipantSnapshots } from '../characters/npcParticipants';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { EffectiveCharacterRegistry } from '../characters/registry';
-import type { NpcLibraryEntry, NpcLibrarySnapshot } from '../characters/npcLibrary';
+import type { NpcLibraryEntry, NpcLibrarySetInfo, NpcLibrarySnapshot } from '../characters/npcLibrary';
+import {
+  BUNDLED_NPC_SET_ID,
+  DEFAULT_NPC_SET_ID,
+  type StorybookNpcSetSelection,
+} from '../characters/npcLibrarySets';
 import { characterLibrarySummary, characterMatchesLibrarySearch, characterProvenanceStages, characterStorageBadge, effectiveLibraryEntry, visibleLibraryEntries, libraryActivityPosts, libraryCharacterWithPosts, libraryCharacterContentEqual } from '../characters/librarySummary';
 import { appAvatarDataUrl } from '../characters/portrait';
 import { publicationSourceLabel } from '../characters/externalNpcs';
@@ -28,11 +33,21 @@ type NpcLibraryDialogProps = {
   storybookNodeId?: string;
   onAddToStorybook: (characterId: string, nodeId: string) => void;
   onReload: () => void;
-  onOpenFolder: () => void;
+  onOpenFolder: (setId?: string) => void;
   onClose: () => void;
   onCreateCharacter: () => void;
   onEditCharacter: (entry: NpcLibraryEntry) => void;
   onOpenStorybook: (nodeId: string) => void;
+  activeStorybookLabel?: string;
+  npcSetSelection?: StorybookNpcSetSelection;
+  availableSets?: readonly NpcLibrarySetInfo[];
+  bundledCount?: number;
+  externalStorybookCount?: number;
+  onUpdateNpcSetSelection?: (next: StorybookNpcSetSelection) => void;
+  onCreateNpcSet?: (name: string) => Promise<NpcLibrarySetInfo>;
+  onDuplicateNpcSet?: (sourceSetId: string, newName: string) => Promise<NpcLibrarySetInfo>;
+  onRenameNpcSet?: (setId: string, newName: string) => Promise<NpcLibrarySetInfo>;
+  onDeleteNpcSet?: (setId: string) => Promise<void>;
 };
 
 const appLabels = { fotogram: 'Fotogram', whatsup: 'WhatsUp', onlyfriends: 'OnlyFriends', matchme: 'MatchMe' } as const;
@@ -199,12 +214,118 @@ function CharacterRow({ color, display, issues, canImport, onImport, onEdit, onR
   );
 }
 
-export function NpcLibraryDialog({ characterColors, snapshot, participants = {}, openingParticipants = {}, activity, interactedCharacterIds, busy = false, dismissOnEscape = true, onRemove, activeRegistry, loading, status, storybookNodeId, onAddToStorybook, onReload, onOpenFolder, onClose, onCreateCharacter, onEditCharacter, onOpenStorybook }: NpcLibraryDialogProps) {
+export function NpcLibraryDialog({
+  characterColors,
+  snapshot,
+  participants = {},
+  openingParticipants = {},
+  activity,
+  interactedCharacterIds,
+  busy = false,
+  dismissOnEscape = true,
+  onRemove,
+  activeRegistry,
+  loading,
+  status,
+  storybookNodeId,
+  onAddToStorybook,
+  onReload,
+  onOpenFolder,
+  onClose,
+  onCreateCharacter,
+  onEditCharacter,
+  onOpenStorybook,
+  activeStorybookLabel,
+  npcSetSelection,
+  availableSets,
+  bundledCount,
+  externalStorybookCount,
+  onUpdateNpcSetSelection,
+  onCreateNpcSet,
+  onDuplicateNpcSet,
+  onRenameNpcSet,
+  onDeleteNpcSet,
+}: NpcLibraryDialogProps) {
   usePanelNavigationOverlay(onClose);
   const interactedIds = useMemo(() => new Set(interactedCharacterIds), [interactedCharacterIds]);
   const [importStatus, setImportStatus] = useState('');
   const [showUnlock, setShowUnlock] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [setAction, setSetAction] = useState<
+    | null
+    | { kind: 'create'; name: string }
+    | { kind: 'duplicate'; sourceSetId: string; sourceName: string; name: string }
+    | { kind: 'rename'; setId: string; name: string }
+    | { kind: 'delete'; setId: string; name: string }
+  >(null);
+  const [setBusy, setSetBusy] = useState(false);
+  const [setError, setSetError] = useState('');
+  const resolvedSets = availableSets ?? snapshot?.sets ?? [];
+  const canManageSets = !!npcSetSelection && !!onUpdateNpcSetSelection && !snapshot?.browserLimited;
+
+  const toggleUserSet = (setId: string) => {
+    if (!npcSetSelection || !onUpdateNpcSetSelection) return;
+    const isIncluded = npcSetSelection.includedSetIds.includes(setId);
+    const nextIncluded = isIncluded
+      ? npcSetSelection.includedSetIds.filter((id) => id !== setId)
+      : [...npcSetSelection.includedSetIds, setId];
+    const nextSaveTarget = nextIncluded.includes(npcSetSelection.saveTargetSetId)
+      ? npcSetSelection.saveTargetSetId
+      : nextIncluded[0] ?? npcSetSelection.saveTargetSetId;
+    onUpdateNpcSetSelection({
+      ...npcSetSelection,
+      includedSetIds: nextIncluded,
+      saveTargetSetId: nextSaveTarget,
+    });
+  };
+
+  const submitSetAction = async () => {
+    if (!setAction || setBusy) return;
+    setSetBusy(true);
+    setSetError('');
+    try {
+      if (setAction.kind === 'create' && onCreateNpcSet) {
+        const created = await onCreateNpcSet(setAction.name);
+        if (npcSetSelection && onUpdateNpcSetSelection) {
+          onUpdateNpcSetSelection({
+            ...npcSetSelection,
+            includedSetIds: Array.from(new Set([...npcSetSelection.includedSetIds, created.id])),
+            saveTargetSetId: created.id,
+          });
+        }
+      } else if (setAction.kind === 'duplicate' && onDuplicateNpcSet) {
+        const created = await onDuplicateNpcSet(setAction.sourceSetId, setAction.name);
+        if (npcSetSelection && onUpdateNpcSetSelection) {
+          onUpdateNpcSetSelection({
+            ...npcSetSelection,
+            includedSetIds: Array.from(new Set([...npcSetSelection.includedSetIds, created.id])),
+            saveTargetSetId: created.id,
+          });
+        }
+      } else if (setAction.kind === 'rename' && onRenameNpcSet) {
+        await onRenameNpcSet(setAction.setId, setAction.name);
+      } else if (setAction.kind === 'delete' && onDeleteNpcSet) {
+        const deletedId = setAction.setId;
+        await onDeleteNpcSet(deletedId);
+        if (npcSetSelection && onUpdateNpcSetSelection) {
+          const nextIncluded = npcSetSelection.includedSetIds.filter((id) => id !== deletedId);
+          onUpdateNpcSetSelection({
+            ...npcSetSelection,
+            includedSetIds: nextIncluded,
+            saveTargetSetId:
+              npcSetSelection.saveTargetSetId === deletedId
+                ? nextIncluded[0] ?? DEFAULT_NPC_SET_ID
+                : npcSetSelection.saveTargetSetId,
+          });
+        }
+      }
+      setSetAction(null);
+    } catch (error) {
+      setSetError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSetBusy(false);
+    }
+  };
   const lockedFiles = (snapshot?.files ?? []).filter((file) => file.protection === 'encrypted' && !file.unlocked);
   const targetNodeId = storybookNodeId ?? '';
   const libraryEntries = useMemo(() => visibleLibraryEntries(snapshot?.entries ?? []), [snapshot]);
@@ -367,8 +488,253 @@ export function NpcLibraryDialog({ characterColors, snapshot, participants = {},
           <div className="npc-library-actions">
             <button type="button" className="primary" onClick={onCreateCharacter}>Create Character</button>
             <button type="button" className="primary" onClick={onReload} disabled={loading}>{loading ? 'Reloading…' : 'Reload Library'}</button>
-            <button type="button" onClick={onOpenFolder} disabled={!snapshot || snapshot.browserLimited}>Open NPC Folder</button>
+            <button
+              type="button"
+              onClick={() => onOpenFolder(npcSetSelection?.saveTargetSetId)}
+              disabled={!snapshot || snapshot.browserLimited}
+            >
+              Open NPC Folder
+            </button>
           </div>
+          {canManageSets && npcSetSelection && onUpdateNpcSetSelection && (
+            <section className="npc-library-sets" aria-label="NPC Sets for this Storybook">
+              <div className="npc-library-sets-header">
+                <div>
+                  <h3>NPC Sets</h3>
+                  {activeStorybookLabel && <small>For: {activeStorybookLabel}</small>}
+                </div>
+                {onCreateNpcSet && (
+                  <button
+                    type="button"
+                    className="npc-library-set-new-btn"
+                    disabled={loading || setBusy}
+                    onClick={() => {
+                      setSetError('');
+                      setSetAction({ kind: 'create', name: '' });
+                    }}
+                  >
+                    + New Set
+                  </button>
+                )}
+              </div>
+
+              {setAction && (
+                <form
+                  className="npc-library-set-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void submitSetAction();
+                  }}
+                >
+                  {setAction.kind === 'delete' ? (
+                    <p className="npc-library-set-confirm">
+                      Delete set “{setAction.name}” and its files?
+                    </p>
+                  ) : (
+                    <>
+                      <label className="npc-library-set-form-label">
+                        {setAction.kind === 'create'
+                          ? 'New set name'
+                          : setAction.kind === 'duplicate'
+                            ? `Duplicate “${setAction.sourceName}” as`
+                            : 'Rename set'}
+                      </label>
+                      <input
+                        type="text"
+                        value={setAction.name}
+                        placeholder="e.g. Youngstown Cast"
+                        disabled={setBusy}
+                        autoFocus
+                        onChange={(event) => setSetAction({ ...setAction, name: event.target.value })}
+                      />
+                    </>
+                  )}
+                  <div className="npc-library-set-form-actions">
+                    <button
+                      type="button"
+                      disabled={setBusy}
+                      onClick={() => {
+                        setSetError('');
+                        setSetAction(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className={setAction.kind === 'delete' ? 'danger' : 'primary'}
+                      disabled={setBusy || (setAction.kind !== 'delete' && !setAction.name.trim())}
+                    >
+                      {setBusy
+                        ? 'Working…'
+                        : setAction.kind === 'create'
+                          ? 'Create'
+                          : setAction.kind === 'duplicate'
+                            ? 'Duplicate'
+                            : setAction.kind === 'rename'
+                              ? 'Save'
+                              : 'Delete'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {setError && <p className="npc-library-set-error" role="alert">{setError}</p>}
+
+              <ul className="npc-library-set-list">
+                <li className="npc-library-set-item">
+                  <label className="npc-library-set-toggle">
+                    <input
+                      type="checkbox"
+                      checked={npcSetSelection.includeBundled}
+                      disabled={loading || setBusy}
+                      onChange={(event) =>
+                        onUpdateNpcSetSelection({
+                          ...npcSetSelection,
+                          includeBundled: event.target.checked,
+                        })
+                      }
+                    />
+                    <span className="npc-library-set-name">Built-in</span>
+                    {bundledCount !== undefined && (
+                      <span className="npc-library-set-count">{bundledCount}</span>
+                    )}
+                  </label>
+                  {onDuplicateNpcSet && (
+                    <div className="npc-library-set-item-actions">
+                      <button
+                        type="button"
+                        title="Duplicate Built-in set into a custom set"
+                        disabled={loading || setBusy}
+                        onClick={() => {
+                          setSetError('');
+                          setSetAction({
+                            kind: 'duplicate',
+                            sourceSetId: BUNDLED_NPC_SET_ID,
+                            sourceName: 'Built-in',
+                            name: 'Built-in Copy',
+                          });
+                        }}
+                      >
+                        Copy
+                      </button>
+                    </div>
+                  )}
+                </li>
+
+                <li className="npc-library-set-item">
+                  <label className="npc-library-set-toggle">
+                    <input
+                      type="checkbox"
+                      checked={npcSetSelection.includeExternalStorybooks}
+                      disabled={loading || setBusy}
+                      onChange={(event) =>
+                        onUpdateNpcSetSelection({
+                          ...npcSetSelection,
+                          includeExternalStorybooks: event.target.checked,
+                        })
+                      }
+                    />
+                    <span className="npc-library-set-name">Other Storybooks</span>
+                    {externalStorybookCount !== undefined && (
+                      <span className="npc-library-set-count">{externalStorybookCount}</span>
+                    )}
+                  </label>
+                </li>
+
+                {resolvedSets.map((set) => {
+                  const checked = npcSetSelection.includedSetIds.includes(set.id);
+                  const isCustom = !set.builtin && set.id !== DEFAULT_NPC_SET_ID;
+                  return (
+                    <li className="npc-library-set-item" key={set.id}>
+                      <label className="npc-library-set-toggle">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={loading || setBusy}
+                          onChange={() => toggleUserSet(set.id)}
+                        />
+                        <span className="npc-library-set-name">{set.name}</span>
+                        <span className="npc-library-set-count">{set.characterCount}</span>
+                      </label>
+                      <div className="npc-library-set-item-actions">
+                        {onDuplicateNpcSet && (
+                          <button
+                            type="button"
+                            title={`Duplicate ${set.name}`}
+                            disabled={loading || setBusy}
+                            onClick={() => {
+                              setSetError('');
+                              setSetAction({
+                                kind: 'duplicate',
+                                sourceSetId: set.id,
+                                sourceName: set.name,
+                                name: `${set.name} Copy`,
+                              });
+                            }}
+                          >
+                            Copy
+                          </button>
+                        )}
+                        {isCustom && onRenameNpcSet && (
+                          <button
+                            type="button"
+                            aria-label={`Rename ${set.name}`}
+                            title={`Rename ${set.name}`}
+                            disabled={loading || setBusy}
+                            onClick={() => {
+                              setSetError('');
+                              setSetAction({ kind: 'rename', setId: set.id, name: set.name });
+                            }}
+                          >
+                            ✎
+                          </button>
+                        )}
+                        {isCustom && onDeleteNpcSet && (
+                          <button
+                            type="button"
+                            aria-label={`Delete ${set.name}`}
+                            title={`Delete ${set.name}`}
+                            disabled={loading || setBusy}
+                            onClick={() => {
+                              setSetError('');
+                              setSetAction({ kind: 'delete', setId: set.id, name: set.name });
+                            }}
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {resolvedSets.length > 0 && (
+                <label className="npc-library-set-save-target">
+                  <span>Save new &amp; captured NPCs to</span>
+                  <select
+                    value={npcSetSelection.saveTargetSetId}
+                    disabled={loading || setBusy}
+                    onChange={(event) => {
+                      const nextTarget = event.target.value;
+                      onUpdateNpcSetSelection({
+                        ...npcSetSelection,
+                        includedSetIds: Array.from(new Set([...npcSetSelection.includedSetIds, nextTarget])),
+                        saveTargetSetId: nextTarget,
+                      });
+                    }}
+                  >
+                    {resolvedSets.map((set) => (
+                      <option key={set.id} value={set.id}>
+                        {set.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </section>
+          )}
           <section className="npc-library-statistics"><h3>Statistics</h3>
             <dl>{[
               ['Characters', entries.length],

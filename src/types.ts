@@ -19,6 +19,7 @@ import type {
 } from './chat/phoneAppsSessions';
 import type { PromptRunDebug } from './nodes/shared/promptRun';
 import type { CoreNodeType } from './nodes/coreNodeTypes';
+import type { PromptPreset } from './prompts/promptPresets';
 
 export type ConnectionReasoningEffort = ReasoningEffort;
 
@@ -100,10 +101,18 @@ export type ConnectionPreset = {
   reasoningCapabilities?: ReasoningCapabilities;
   compatibleReasoningFormat?: 'reasoning' | 'reasoning_effort';
   vision?: boolean;
+  /**
+   * Manual opt-in for image generation on an OpenAI-compatible endpoint.
+   * Those have no model catalogue to interrogate, so capability cannot be
+   * detected the way it is for OpenRouter or Gemini — the user declares it,
+   * exactly as they already do for vision.
+   */
+  imageGeneration?: boolean;
   temperature?: number;
   topP?: number;
   presencePenalty?: number;
   frequencyPenalty?: number;
+  maxTokens?: number;
 };
 
 export type ProviderConnectionCapabilities = {
@@ -464,6 +473,57 @@ type WorkflowNodeCommonFields = {
   contextBuilderItems?: ContextBuilderItem[];
   contextBuilderStatus?: string;
   storybookJson?: string;
+  /** Lorebook node: referenced lorebook files (story scope, restored via session metadata). */
+  lorebookFileNames?: string[];
+  /** Lorebook node: workflow-scoped (global) lorebook files; activate after story books, deduped. */
+  lorebookGlobalFileNames?: string[];
+  /** Lorebook node: injection settings. */
+  lorebookInjectionSettings?: {
+    sectionLabel?: string;
+    includeBeforeContext?: boolean;
+    includeAfterContext?: boolean;
+  };
+  /** Lorebook node: runtime activation status. */
+  lorebookStatus?: string;
+  /** Lorebook node: runtime activation diagnostics. */
+  lorebookActivation?: {
+    diagnostics?: unknown[];
+    usedTokens?: number;
+    budget?: number;
+  };
+  /** Story Memory node: durable summary state (persisted). */
+  storyMemoryState?: {
+    summaryText?: string;
+    lastCoveredMessageId?: number;
+    lastUpdatedTurn?: number;
+    lastUpdatedAt?: string;
+    updateMode?: 'auto' | 'manual';
+  };
+  /** Story Memory node: update interval (eligible messages per update). */
+  storyMemoryInterval?: number;
+  /** Story Memory node: custom prompt template override. */
+  storyMemoryPrompt?: { mode?: 'default' | 'custom'; customText?: string };
+  /** Story Memory node: runtime status. */
+  storyMemoryStatus?: string;
+  /** Character Memory node: durable per-character memory state (persisted). */
+  characterMemoryState?: {
+    memories?: Record<string, Array<{
+      id?: string;
+      characterId?: string;
+      characterName?: string;
+      text?: string;
+      createdAt?: string;
+      sourceMessageId?: number;
+      origin?: 'user' | 'auto';
+      keywords?: string[];
+    }>>;
+  };
+  /** Character Memory node: extraction interval (eligible messages per extraction). */
+  characterMemoryInterval?: number;
+  /** Character Memory node: runtime status. */
+  characterMemoryStatus?: string;
+  /** Character Memory node: which characters receive memory injection. */
+  characterMemoryTargets?: 'all-present' | 'speaking-only';
   storybookStatus?: string;
   storybookFileName?: string;
   storybookFilePath?: string;
@@ -539,6 +599,9 @@ type FixedBoolNodeData = CoreWorkflowNodeCommonFields & { nodeType: 'fixed-bool'
 type SettingsValueNodeData = CoreWorkflowNodeCommonFields & { nodeType: 'settings-value' };
 type ContextCompressionNodeData = CoreWorkflowNodeCommonFields & { nodeType: 'context-compression' };
 type LoadTextNodeData = CoreWorkflowNodeCommonFields & { nodeType: 'load-text' };
+type LorebookNodeData = CoreWorkflowNodeCommonFields & { nodeType: 'lorebook' };
+type StoryMemoryNodeData = CoreWorkflowNodeCommonFields & { nodeType: 'story-memory' };
+type CharacterMemoryNodeData = CoreWorkflowNodeCommonFields & { nodeType: 'character-memory' };
 type WriteTextNodeData = CoreWorkflowNodeCommonFields & { nodeType: 'write-text' };
 type TextPreviewNodeData = CoreWorkflowNodeCommonFields & { nodeType: 'text-preview' };
 type ContextBuilderNodeData = CoreWorkflowNodeCommonFields & { nodeType: 'context-builder' };
@@ -581,7 +644,10 @@ type ConcreteCoreWorkflowNodeData =
   | OutputNodeData
   | RpStorybookNodeData
   | RpStorybookEditorNodeData
-  | PhoneAppsNodeData;
+  | PhoneAppsNodeData
+  | LorebookNodeData
+  | StoryMemoryNodeData
+  | CharacterMemoryNodeData;
 
 type MissingNodeWorkflowData = WorkflowNodeCommonFields & {
   nodeType: string;
@@ -994,7 +1060,7 @@ export type SavedFileSummary = {
   fileName: string;
   name: string;
   updatedAt: string;
-  type: 'workflow' | 'session' | 'storybook' | 'character-card' | 'unknown';
+  type: 'workflow' | 'session' | 'storybook' | 'character-card' | 'lorebook' | 'unknown';
   protection: 'plain' | 'encrypted' | 'unknown';
   envelopeFormatVersion?: string;
   formatVersion?: string;
@@ -1003,7 +1069,7 @@ export type SavedFileSummary = {
   description?: string;
   latestTurnNumber?: number;
   characterName?: string;
-  storage?: 'files' | 'characters' | 'npc-characters' | 'account-npc-characters';
+  storage?: 'files' | 'saves' | 'lorebooks' | 'characters' | 'npc-characters' | 'account-npc-characters';
   compatible: boolean;
 };
 
@@ -1027,6 +1093,12 @@ export type AppSettings = {
     promptActionCustomPresets?: PromptActionStoredConfig[];
     promptActionSettings?: PromptActionRuntimeSettings;
     promptTextCustomPresets?: Record<string, string>;
+    promptPresets?: PromptPreset[];
+    activePromptPresetId?: string;
+    /** Normalized names the player declined to add to the NPC Library, so they are never offered twice. */
+    refusedNpcCandidates?: string[];
+    /** Per-Storybook active NPC Library set selections and save targets. */
+    npcSetSelectionByStorybook?: import('./characters/npcLibrarySets').NpcSetSelectionByStorybook;
     textEffects?: TextEffectsSettings;
     chatTextBrightness?: number;
     chatColorIntensity?: number;

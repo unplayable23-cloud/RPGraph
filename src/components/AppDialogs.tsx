@@ -90,7 +90,7 @@ import { formatContextValue } from '../data-management/formatters';
 import { TextMetricsApi } from '../llm/tokenMetrics';
 import { sanitizeDataUrls } from '../utils/sanitize';
 import { normalizeImageAttachment } from '../utils/imageNormalization';
-import { copyTextToClipboard } from '../utils/clipboard';
+import { copyTextToClipboard, readTextFromClipboard } from '../utils/clipboard';
 import { formatLogTimestamp } from '../utils/format';
 import { CharacterAvatar } from './CharacterAvatar';
 import { TurnTraceDialog } from './TurnTraceDialog';
@@ -601,7 +601,7 @@ export function CustomNodeAssistantDialog({
   async function pasteDefinition() {
     setMoreOpen(false);
     try {
-      const text = await navigator.clipboard.readText();
+      const text = await readTextFromClipboard();
       onApplyDefinitionText(text);
     } catch (error) {
       setEditStatus(`Paste failed: ${error instanceof Error ? error.message : String(error)}`);

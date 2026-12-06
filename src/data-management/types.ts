@@ -32,6 +32,7 @@ import type {
   PhoneNotesByCharacter,
   SimulatedAiChatCommit,
 } from '../chat/phoneAppsSessions';
+import type { DevicesByCharacter } from '../devices/deviceInventory';
 import type {
   DynamicSocialUsers,
   SocialConnectionsByCharacter,
@@ -301,6 +302,7 @@ type SessionUiState = {
   recentlyUsedEmojis?: string[];
   phoneNotesByCharacter?: PhoneNotesByCharacter;
   chatGpdChatsByCharacter?: ChatGpdChatsByCharacter;
+  devicesByCharacter?: DevicesByCharacter;
 };
 
 export type DebugLlmCall = NodeLlmCallStats & {
@@ -332,6 +334,10 @@ export type RpgraphSessionV2 = {
   metadata: {
     workflowFileName?: string;
     storybookFileNames?: Record<string, string>;
+    /** Lorebook file references per Lorebook node id (Phase 1 story scope). */
+    lorebookFileNames?: Record<string, string[]>;
+    /** Workflow-scoped (global) lorebook file references per Lorebook node id. */
+    lorebookGlobalFileNames?: Record<string, string[]>;
     workflowDisplayName?: string;
     storybookDisplayNames?: Record<string, string>;
     settings: {

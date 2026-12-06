@@ -86,6 +86,7 @@ import { buildAlgorithmicFeed } from './socialFeedAlgorithm';
 import { PhoneAppListResizer } from '../PhoneAppListResizer';
 import { appDialogCoversPhone } from '../phoneEscape';
 import { usePhoneAppListScaleStyle } from '../phoneAppListScale';
+import type { AvailableComfyModels } from '../../app/useProviderConnections';
 
 type SocialAccount = {
   key: string;
@@ -197,6 +198,8 @@ type PhoneSocialFeedScreenProps = {
   estimatedTokenBytesPerToken: number;
   imageAssistantChatHistoryContext: string;
   imageAssistantModelStateById: Record<string, ImageAssistantModelState>;
+  availableComfyModels?: AvailableComfyModels;
+  onLoadComfyModels?: (connection: ConnectionPreset) => void;
   onSetImageAssistantLlmModelLoaded: (providerId: string, loaded: boolean) => Promise<void>;
   onUnloadImageAssistantComfyModel: (providerId: string) => Promise<void>;
   onRefreshImageAssistantModelState: (providerId: string) => void;
@@ -280,6 +283,8 @@ export function PhoneSocialFeedScreen({
   estimatedTokenBytesPerToken,
   imageAssistantChatHistoryContext,
   imageAssistantModelStateById,
+  availableComfyModels,
+  onLoadComfyModels,
   onSetImageAssistantLlmModelLoaded,
   onUnloadImageAssistantComfyModel,
   onRefreshImageAssistantModelState,
@@ -1402,7 +1407,10 @@ export function PhoneSocialFeedScreen({
           <span>{notice.text}</span>
         </div>
       )}
-      <div className="phone-social-surface" style={listStyle}>
+      <div
+        className={`phone-social-surface${directMessagesOpen && directMessageParticipant && owner ? ' mobile-dm-open' : ''}`}
+        style={listStyle}
+      >
         <div className="phone-social-sidebar" aria-label="Followed accounts">
           <PhoneAppListResizer app={app.id} />
           <header className="phone-gallery-header phone-social-header">
@@ -2159,6 +2167,8 @@ export function PhoneSocialFeedScreen({
           onGenerateImageAssistantImages={onGenerateImageAssistantImages}
           onSaveImageAssistantImage={onSaveImageAssistantImage}
           imageAssistantModelStateById={imageAssistantModelStateById}
+              availableComfyModels={availableComfyModels}
+          onLoadComfyModels={onLoadComfyModels}
           onSetImageAssistantLlmModelLoaded={onSetImageAssistantLlmModelLoaded}
           onUnloadImageAssistantComfyModel={onUnloadImageAssistantComfyModel}
           onRefreshImageAssistantModelState={onRefreshImageAssistantModelState}

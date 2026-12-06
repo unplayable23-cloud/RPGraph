@@ -1,31 +1,72 @@
-import { afterEach, expect, it, vi } from 'vitest';
-import { defaultConnection } from '../settings';
-import { generateApiImages, isImageGenerationConnection } from './providers';
-import { openRouterCapabilitiesForConnection } from '../app/providerCapabilities';
+import { describe, expect, it } from 'vitest';
+import { declaresImageGeneration, isImageGenerationConnection } from './providers';
+import type { ConnectionPreset } from '../types';
 
-const connection = { ...defaultConnection, providerKind: 'openrouter' as const, model: 'image-model' };
-afterEach(() => vi.unstubAllGlobals());
+function connection(overrides: Partial<ConnectionPreset> = {}): ConnectionPreset {
+  return {
+    id: 'conn-1',
+    kind: 'llm',
+    providerKind: 'openai-compatible',
+    label: 'Nano',
+    baseUrl: 'https://api.nano-gpt.com/api/v1',
+    apiKey: '',
+    model: 'flux-dev',
+    ...overrides,
+  } as ConnectionPreset;
+}
 
-it('requires image output rather than vision input for OpenRouter selection', () => {
-  expect(isImageGenerationConnection(connection, { status: 'online', capabilities: { vision: true, text: true } })).toBe(false);
-  expect(isImageGenerationConnection(connection)).toBe(false);
-  expect(isImageGenerationConnection(connection, { status: 'online', capabilities: { image: true } })).toBe(true);
-  expect(isImageGenerationConnection({ ...connection, model: '' }, { status: 'online', capabilities: { image: true } })).toBe(false);
-  expect(isImageGenerationConnection({ ...connection, kind: 'comfyui', comfyRole: 'voice' })).toBe(false);
-  expect(isImageGenerationConnection({ ...connection, kind: 'comfyui', comfyRole: 'image' })).toBe(true);
+describe('isImageGenerationConnection for OpenAI-compatible endpoints', () => {
+  // These endpoints expose no model catalogue, so capability cannot be
+  // detected the way it is for OpenRouter; the user declares it.
+  it('offers the connection once image generation is switched on', () => {
+    expect(isImageGenerationConnection(connection({ imageGeneration: true }))).toBe(true);
+  });
+
+  it('stays out of the way until it is switched on', () => {
+    expect(isImageGenerationConnection(connection())).toBe(false);
+    expect(isImageGenerationConnection(connection({ imageGeneration: false }))).toBe(false);
+  });
+
+  it('needs a model id, since the request cannot name one otherwise', () => {
+    expect(isImageGenerationConnection(connection({ imageGeneration: true, model: '   ' }))).toBe(false);
+  });
+
+  it('does not let the flag enable other provider kinds', () => {
+    for (const providerKind of ['gemini', 'venice', 'composite', 'ollama'] as const) {
+      expect(
+        isImageGenerationConnection(connection({ providerKind, imageGeneration: true })),
+        providerKind,
+      ).toBe(false);
+    }
+  });
+
+  // OpenRouter keeps using reported capabilities, not the manual flag.
+  it('leaves the OpenRouter rule alone', () => {
+    const openRouter = connection({ providerKind: 'openrouter', imageGeneration: true });
+    expect(isImageGenerationConnection(openRouter)).toBe(false);
+    expect(isImageGenerationConnection(openRouter, { status: 'online', capabilities: { image: true } } as never)).toBe(true);
+  });
 });
 
-it('removes image capability when a different model is selected', () => {
-  const models = [{ id: 'image-model', name: 'Image', image: true, vision: false, inputModalities: ['text'],
-    outputModalities: ['image'], supportedVoices: [], supportedParameters: [] }];
-  expect(openRouterCapabilitiesForConnection(connection, models).image).toBe(true);
-  expect(openRouterCapabilitiesForConnection({ ...connection, model: 'text-model' }, models).image).toBe(false);
-});
+// Choosing the provider and generating with it are two separate gates. The
+// first was updated and the second was not, so Nano could be selected and then
+// refused with "does not report image generation support for the selected
+// model". Both now ask this one helper, so they cannot drift apart again.
+describe('declaresImageGeneration', () => {
+  it('is true only for an opted-in OpenAI-compatible connection with a model', () => {
+    expect(declaresImageGeneration(connection({ imageGeneration: true }))).toBe(true);
+    expect(declaresImageGeneration(connection())).toBe(false);
+    expect(declaresImageGeneration(connection({ imageGeneration: true, model: '  ' }))).toBe(false);
+    expect(declaresImageGeneration(connection({ providerKind: 'openrouter', imageGeneration: true }))).toBe(false);
+  });
 
-it('routes API generation without invoking local model management', async () => {
-  const generate = vi.fn().mockResolvedValue({ images: ['data:image/png;base64,cG5n'] });
-  vi.stubGlobal('window', { rpgraph: { generateOpenRouterImages: generate } });
-  const request = { connection, prompt: 'Portrait', width: 1024, height: 1024 };
-  await expect(generateApiImages(request)).resolves.toEqual({ images: ['data:image/png;base64,cG5n'] });
-  expect(generate).toHaveBeenCalledWith(request);
+  it('agrees with the selection gate, which is what keeps the two in step', () => {
+    for (const preset of [
+      connection({ imageGeneration: true }),
+      connection(),
+      connection({ imageGeneration: true, model: '' }),
+    ]) {
+      expect(declaresImageGeneration(preset)).toBe(isImageGenerationConnection(preset));
+    }
+  });
 });

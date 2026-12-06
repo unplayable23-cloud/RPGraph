@@ -44,4 +44,18 @@ function safeCharacterCardBaseName(value) {
     : baseName;
 }
 
-module.exports = { safeWorkflowBaseName, safeStorybookBaseName, safeCharacterCardBaseName };
+function safeLorebookBaseName(value) {
+  const cleaned = String(value ?? '')
+    .trim()
+    .replace(invalidFileBaseNameCharacters, '-')
+    .replace(/[. ]+$/g, '')
+    .replace(/(\.rpgraph-lorebook)?\.json$/i, '')
+    .replace(/\s+/g, '_')
+    .slice(0, 80);
+  const baseName = cleaned || `lorebook-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(baseName)
+    ? `lorebook-${baseName}`
+    : baseName;
+}
+
+module.exports = { safeWorkflowBaseName, safeStorybookBaseName, safeCharacterCardBaseName, safeLorebookBaseName };

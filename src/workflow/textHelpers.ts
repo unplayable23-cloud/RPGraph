@@ -527,6 +527,12 @@ export function formatAppointments(
   ].join('\n');
 }
 
+export type PromptHistoryRegexTransform = (
+  text: string,
+  role: 'user' | 'output',
+  depth: number,
+) => string;
+
 export function formatChatHistory(
   messages: MessageRecord[],
   translated: boolean,
@@ -534,6 +540,7 @@ export function formatChatHistory(
   rpWeekdayLanguage?: RpWeekdayLanguage,
   linkedMessages: MessageRecord[] = messages,
   characters: StorybookCharacter[] = [],
+  promptRegexTransform?: PromptHistoryRegexTransform,
 ) {
   return formatChatHistorySegments(
     messages,
@@ -542,6 +549,7 @@ export function formatChatHistory(
     rpWeekdayLanguage,
     linkedMessages,
     characters,
+    promptRegexTransform,
   )
     .map((segment) => segment.text)
     .join('\n\n');
@@ -613,6 +621,7 @@ export function formatChatHistorySegments(
   rpWeekdayLanguage?: RpWeekdayLanguage,
   linkedMessages: MessageRecord[] = messages,
   characters: StorybookCharacter[] = [],
+  promptRegexTransform?: PromptHistoryRegexTransform,
 ): FormattedChatHistorySegment[] {
   messages = withSecondAccountLabels(phoneMessagesWithCurrentNames(messages, characters), characters);
   linkedMessages = withSecondAccountLabels(phoneMessagesWithCurrentNames(linkedMessages, characters), characters);
@@ -669,7 +678,20 @@ export function formatChatHistorySegments(
     turnIndexes.set(turnKey, nextIndex);
     return nextIndex;
   };
-  const addSegment = (text: string, message: MessageRecord) => {
+  const applyPromptRegex = (rawText: string, message: MessageRecord, depth: number) =>
+    promptRegexTransform &&
+    message.channel !== 'phone' &&
+    !message.phoneMessage &&
+    (message.role === 'user' || message.role === 'output')
+      ? promptRegexTransform(rawText, message.role, depth)
+      : rawText;
+
+  const addSegment = (rawText: string, message: MessageRecord, depth: number, rpDateTime?: string) => {
+    const transformed = applyPromptRegex(rawText, message, depth);
+    if (!transformed.trim()) {
+      return;
+    }
+    const text = withChangedRpDateTime(transformed, rpDateTime);
     if (!text.trim()) {
       return;
     }
@@ -705,7 +727,8 @@ export function formatChatHistorySegments(
     return withRpDateTime(trimmed, rpDateTime, rpDateTimeFormat, rpWeekdayLanguage);
   };
 
-  history.forEach((message) => {
+  history.forEach((message, index) => {
+    const depth = history.length - 1 - index;
     if (message.embeddedPhoneMessages?.length) {
       const hasCompositeText =
         message.embeddedPhoneTextBefore !== undefined ||
@@ -717,17 +740,16 @@ export function formatChatHistorySegments(
         message.embeddedPhoneTranslatedTextBefore ??
         (!hasCompositeText ? message.translatedText : undefined);
       addSegment(
-        withChangedRpDateTime(
-          historyTextWithoutTimestamp(
-            translated && beforeTranslatedText
-              ? { ...message, originalText: beforeOriginalText, translatedText: beforeTranslatedText }
-              : { ...message, originalText: beforeOriginalText, translatedText: undefined },
-            translated,
-            phoneMessagesById,
-          ),
-          message.rpDateTime,
+        historyTextWithoutTimestamp(
+          translated && beforeTranslatedText
+            ? { ...message, originalText: beforeOriginalText, translatedText: beforeTranslatedText }
+            : { ...message, originalText: beforeOriginalText, translatedText: undefined },
+          translated,
+          phoneMessagesById,
         ),
         message,
+        depth,
+        message.rpDateTime,
       );
       message.embeddedPhoneMessages.forEach((phoneMessage) => {
         const linkedMessage = phoneMessagesById.get(phoneMessage.phoneMessageId);
@@ -743,43 +765,40 @@ export function formatChatHistorySegments(
           turnPart: message.turnPart,
         };
         addSegment(
-          withChangedRpDateTime(
-            formatMessageRecordForContext(
-              linkedMessage ?? fallbackMessage,
-              translated,
-              undefined,
-              undefined,
-              false,
-              phoneMessagesById,
-            ),
-            linkedMessage?.rpDateTime,
+          formatMessageRecordForContext(
+            linkedMessage ?? fallbackMessage,
+            translated,
+            undefined,
+            undefined,
+            false,
+            phoneMessagesById,
           ),
           linkedMessage ?? fallbackMessage,
+          depth,
+          linkedMessage?.rpDateTime,
         );
       });
       const afterOriginalText = message.embeddedPhoneTextAfter ?? '';
       addSegment(
-        withChangedRpDateTime(
-          historyTextWithoutTimestamp(
-            translated && message.embeddedPhoneTranslatedTextAfter
-              ? { ...message, originalText: afterOriginalText, translatedText: message.embeddedPhoneTranslatedTextAfter }
-              : { ...message, originalText: afterOriginalText, translatedText: undefined },
-            translated,
-            phoneMessagesById,
-            false,
-          ),
-          message.rpDateTime,
+        historyTextWithoutTimestamp(
+          translated && message.embeddedPhoneTranslatedTextAfter
+            ? { ...message, originalText: afterOriginalText, translatedText: message.embeddedPhoneTranslatedTextAfter }
+            : { ...message, originalText: afterOriginalText, translatedText: undefined },
+          translated,
+          phoneMessagesById,
+          false,
         ),
         message,
+        depth,
+        message.rpDateTime,
       );
       return;
     }
     addSegment(
-      withChangedRpDateTime(
-        historyTextWithoutTimestamp(message, translated, phoneMessagesById),
-        message.rpDateTime,
-      ),
+      historyTextWithoutTimestamp(message, translated, phoneMessagesById),
       message,
+      depth,
+      message.rpDateTime,
     );
   });
 

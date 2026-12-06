@@ -46,6 +46,7 @@ type ExecuteGraphOptions = {
   updateHistoryMessageTimes?: (patches: Array<{ id: number; rpDateTime: string }>) => void;
   userControlledCharacterId?: string;
   appCharacters?: import('../storybook/runtime').StorybookCharacter[];
+  devicesByCharacter?: import('../devices/deviceInventory').DevicesByCharacter;
   matchMeDirectMessage?: import('../types').SocialDirectMessageRecord;
   llm: NodeLlmApi;
   textMetrics: TextMetricsApi;
@@ -66,6 +67,7 @@ type ExecuteGraphOptions = {
   settingsValues?: Record<string, string>;
   settingsValueDefinitions?: SettingsValueDefinition[];
   promptActionSettings?: PromptActionRuntimeSettings;
+  activePromptPreset?: import('../prompts/promptPresets').PromptPreset;
   onWorkflowVariablesSet?: (commands: WorkflowVariableSetCommand[]) => void;
   rpDateTimeFormat?: RpDateTimeFormat;
   rpWeekdayLanguage?: RpWeekdayLanguage;
@@ -142,6 +144,7 @@ export async function executeGraph({
   updateHistoryMessageTimes = () => {},
   userControlledCharacterId,
   appCharacters,
+  devicesByCharacter,
   matchMeDirectMessage,
   llm,
   textMetrics,
@@ -158,6 +161,7 @@ export async function executeGraph({
   settingsValues = {},
   settingsValueDefinitions = [],
   promptActionSettings = {},
+  activePromptPreset,
   onWorkflowVariablesSet,
   rpDateTimeFormat = 'eu',
   rpWeekdayLanguage = 'system',
@@ -387,6 +391,7 @@ export async function executeGraph({
             currentTurnId,
             userControlledCharacterId,
             appCharacters,
+            devicesByCharacter,
             matchMeDirectMessage,
             outputNodeId,
             sourceHandle,
@@ -398,6 +403,7 @@ export async function executeGraph({
             settingsValues: runtimeSettingsValues,
             settingsValueDefinitions: runtimeSettingsValueDefinitions,
             promptActionSettings,
+            activePromptPreset,
             rpDateTimeFormat,
             rpWeekdayLanguage,
             referenceImages,

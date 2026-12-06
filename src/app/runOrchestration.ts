@@ -4,6 +4,7 @@
 
 import type { MessageRecord } from '../types';
 import { formatLastMessageForContext } from '../workflow';
+import { randomId } from '../utils/randomId';
 
 export const narratorSpeakerName = 'Narrator';
 export const narratorCharacterId = '__rpgraph-narrator__';
@@ -84,7 +85,7 @@ export function isRunCancelledError(error: unknown, signal?: AbortSignal) {
 }
 
 export function createRunId() {
-  return `run-${Date.now()}-${crypto.randomUUID()}`;
+  return `run-${Date.now()}-${randomId()}`;
 }
 
 export function createTurnId(turnNumber: number) {

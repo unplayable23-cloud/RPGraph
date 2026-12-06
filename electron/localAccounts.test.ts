@@ -61,7 +61,8 @@ it('preserves the existing local workspace and separates multiple accounts acros
   await restarted.unlock('ALICE', 'alice-secret');
   expect(restarted.root).toBe(path.join(root, 'accounts', 'alice'));
   expect(restarted.password).toBe('alice-secret');
-  expect(await readdir(path.join(restarted.root, 'files'))).toEqual([]);
+  // The account's own files folder holds its empty save and lorebook folders and nothing else.
+  expect((await readdir(path.join(restarted.root, 'files'))).sort()).toEqual(['lorebooks', 'saves']);
   expect(await readFile(path.join(root, 'files', 'existing.json'), 'utf8')).toBe('original');
   expect(await readFile(path.join(restarted.root, 'account.json'), 'utf8')).not.toContain('alice-secret');
   await expect(restarted.unlock('bob', 'bob-secret')).rejects.toThrow('Restart');

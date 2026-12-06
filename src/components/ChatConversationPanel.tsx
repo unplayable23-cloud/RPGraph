@@ -21,6 +21,8 @@ import type { MessageStream } from '../chat/messageStream';
 import { socialAccountPresentation, socialDirectMessageCharacter, socialDirectMessageDisplayText, socialDirectMessageParty } from '../chat/socialMedia';
 import { socialTimelineGroups, socialTimelineMessageText } from '../chat/socialTimeline';
 import { AccountLinkText } from './AccountLinkText';
+import type { PromptRegexScript } from '../prompts/promptPresets';
+import { applyDisplayRegexScripts } from '../prompts/regexEngine';
 import {
   Fragment,
   memo,
@@ -37,10 +39,18 @@ import {
   useSyncExternalStore,
 } from 'react';
 import {
+  balanceVisualStorytellingHtml,
   coloredDialogueParts,
   dialogueColors,
+  extractSceneHeader,
   quotedSpeechParts,
-  thoughtParts,
+  sanitizeChatHtml,
+  sanitizeVisualStorytellingHtml,
+  type SceneHeaderData,
+  splitRichChatSegments,
+  stripFontTags,
+  thoughtPartsAt,
+  thoughtRanges,
   thoughtStyleClass,
 } from '../chat/textRendering';
 import { dialogueSpeechText } from '../chat/dialogueVoiceSegments';
@@ -228,7 +238,50 @@ type DialogueTextProps = {
   chatColorIntensity: number;
   thoughtTextStyle: 'bold' | 'italic' | 'light';
   accountLinks: MessageRecord['accountLinks'];
+  messageRole?: MessageRecord['role'];
+  activePromptRegexScripts?: PromptRegexScript[];
+  richChatHtmlEnabled?: boolean;
+  promptRegexDepth?: number;
+  promptRegexUserName?: string;
+  promptRegexCharName?: string;
 };
+
+export const ChatSceneHeaderCard = memo(function ChatSceneHeaderCard({
+  header,
+}: {
+  header: SceneHeaderData;
+}) {
+  return (
+    <div className="chat-scene-header-card" aria-label="Scene location and status">
+      {header.meta && header.meta.length > 0 && (
+        <div className="chat-scene-meta-row">
+          {header.meta.map((entry, index) => (
+            <span className="chat-scene-meta-badge" key={`${entry}-${index}`}>
+              {entry}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="chat-scene-header-row">
+        <div className="chat-scene-location-badge">
+          <span className="chat-scene-pin">📍</span>
+          <span className="chat-scene-location-text">{header.location}</span>
+        </div>
+        {header.weather && (
+          <div className="chat-scene-weather-badge">
+            <span className="chat-scene-weather-text">{header.weather}</span>
+          </div>
+        )}
+      </div>
+      {header.scene && (
+        <div className="chat-scene-info-row">
+          <span className="chat-scene-info-tag">SCENE</span>
+          <span className="chat-scene-info-text">{header.scene}</span>
+        </div>
+      )}
+    </div>
+  );
+});
 
 /** Re-runs the dialogue-color/quoted-speech/thought-part text parsing (and its
  * spans) only when this message's own text/dialogue or the shared display
@@ -238,76 +291,134 @@ const DialogueText = memo(function DialogueText({
   text, keyPrefix, messageId, dialogue, llmDialogueHighlightActive, speakerColors,
   characterColors, dialogueVoiceSpeakerNames, activeDialogueVoiceKey, onSpeakDialogue,
   chatColorIntensity, thoughtTextStyle, accountLinks,
+  messageRole, activePromptRegexScripts, richChatHtmlEnabled,
+  promptRegexDepth, promptRegexUserName, promptRegexCharName,
 }: DialogueTextProps) {
-  const textParts = useMemo(
-    () => llmDialogueHighlightActive && dialogue.length > 0
-      ? coloredDialogueParts(text, dialogue)
-      : quotedSpeechParts(text),
-    [text, dialogue, llmDialogueHighlightActive],
+  const transformedText = useMemo(() => {
+    if (!activePromptRegexScripts?.length) return text;
+    if (messageRole !== 'user' && messageRole !== 'output') return text;
+    return applyDisplayRegexScripts(text, activePromptRegexScripts, {
+      placement: messageRole === 'user' ? 1 : 2,
+      depth: promptRegexDepth ?? 0,
+      user: promptRegexUserName,
+      char: promptRegexCharName,
+    });
+  }, [
+    text,
+    activePromptRegexScripts,
+    messageRole,
+    promptRegexDepth,
+    promptRegexUserName,
+    promptRegexCharName,
+  ]);
+  const allowRichHtml = Boolean(richChatHtmlEnabled || activePromptRegexScripts?.length);
+  const visualSegments = useMemo(
+    () => splitRichChatSegments(transformedText, { allowRichHtml }),
+    [transformedText, allowRichHtml],
   );
   return (
     <>
-      {textParts.map((part, index) => {
-        const partSpeakerName = 'speakerName' in part ? part.speakerName : undefined;
-        const speechColor = partSpeakerName
-          ? characterColors.get(partSpeakerName) ??
-            speakerColors?.[partSpeakerName] ??
-            dialogueColors[0]
-          : undefined;
-        const pendingSpeech = !speechColor && 'isSpeech' in part && part.isSpeech;
-        const voiceKey =
-          partSpeakerName && dialogueVoiceSpeakerNames.has(partSpeakerName)
-            ? `${messageId}:${keyPrefix}:${index}`
-            : undefined;
-        const voiceActive = !!voiceKey && voiceKey === activeDialogueVoiceKey;
-        const className = [
-          speechColor ? 'dialogue-highlight' : pendingSpeech ? 'dialogue-highlight pending' : '',
-          voiceKey ? 'dialogue-voice' : '',
-          voiceActive ? 'dialogue-voice-active' : '',
-        ].filter(Boolean).join(' ');
+      {visualSegments.map((segment, segmentIndex) => {
+        if (segment.kind === 'visuals') {
+          const safeHtml = balanceVisualStorytellingHtml(sanitizeVisualStorytellingHtml(segment.html));
+          return (
+            <span
+              key={`${keyPrefix}:visuals:${segmentIndex}`}
+              className="chat-visual-storytelling"
+              dangerouslySetInnerHTML={{ __html: safeHtml }}
+            />
+          );
+        }
+        if (segment.kind === 'html') {
+          const safeHtml = balanceVisualStorytellingHtml(sanitizeChatHtml(segment.html));
+          return (
+            <span
+              key={`${keyPrefix}:html:${segmentIndex}`}
+              className={segment.inline ? 'chat-rich-html-inline' : 'chat-rich-html-block'}
+              dangerouslySetInnerHTML={{ __html: safeHtml }}
+            />
+          );
+        }
+        const segmentText = stripFontTags(segment.text);
+        const textParts = llmDialogueHighlightActive && dialogue.length > 0
+          ? coloredDialogueParts(segmentText, dialogue)
+          : quotedSpeechParts(segmentText);
+        // Italic runs are measured on the whole segment, because a quoted
+        // phrase inside `*...*` splits the run across two speech parts and
+        // neither half would match on its own. Both splitters slice the
+        // segment contiguously, so these offsets line up.
+        const segmentThoughtRanges = thoughtRanges(segmentText);
+        const partOffsets: number[] = [];
+        textParts.reduce((offset, part) => {
+          partOffsets.push(offset);
+          return offset + part.text.length;
+        }, 0);
         return (
-          <span
-            key={`${keyPrefix}:${index}`}
-            className={className || undefined}
-            style={speechColor ? {
-              color: chatColorIntensity === 100
-                ? speechColor
-                : `oklch(from ${speechColor} calc(l * ${0.98 + chatColorIntensity * 0.0002}) calc(c * ${0.75 + chatColorIntensity * 0.0025}) h)`,
-            } : undefined}
-            title={
-              voiceKey
-                ? voiceActive
-                  ? 'Stop voice playback'
-                  : `Speak with the voice of ${partSpeakerName}`
-                : undefined
-            }
-            onClick={
-              voiceKey && partSpeakerName
-                ? () => onSpeakDialogue({ key: voiceKey, messageId, speakerName: partSpeakerName, text: part.text })
-                : undefined
-            }
-          >
-            <span style={gradientPhaseStyle(part.text)} className={
-              speechColor && partSpeakerName && characterColors.has(partSpeakerName) && !isNpcCharacterColor(speechColor)
-                ? 'dialogue-text-gradient'
-                : !speechColor && !pendingSpeech
-                  ? 'dialogue-text-gradient narration-text-gradient'
-                  : undefined
-            }>
-              {thoughtParts(part.text).map((thoughtPart, thoughtIndex) => (
+          <Fragment key={`${keyPrefix}:seg:${segmentIndex}`}>
+            {textParts.map((part, index) => {
+              const partSpeakerName = 'speakerName' in part ? part.speakerName : undefined;
+              const speechColor = partSpeakerName
+                ? characterColors.get(partSpeakerName) ??
+                  speakerColors?.[partSpeakerName] ??
+                  dialogueColors[0]
+                : undefined;
+              const pendingSpeech = !speechColor && 'isSpeech' in part && part.isSpeech;
+              const voiceKey =
+                partSpeakerName && dialogueVoiceSpeakerNames.has(partSpeakerName)
+                  ? `${messageId}:${keyPrefix}:${segmentIndex}:${index}`
+                  : undefined;
+              const voiceActive = !!voiceKey && voiceKey === activeDialogueVoiceKey;
+              const className = [
+                speechColor ? 'dialogue-highlight' : pendingSpeech ? 'dialogue-highlight pending' : '',
+                voiceKey ? 'dialogue-voice' : '',
+                voiceActive ? 'dialogue-voice-active' : '',
+              ].filter(Boolean).join(' ');
+              return (
                 <span
-                  className={
-                    thoughtPart.isThought
-                      ? thoughtStyleClass(thoughtTextStyle || defaultThoughtTextStyle)
+                  key={`${keyPrefix}:${segmentIndex}:${index}`}
+                  className={className || undefined}
+                  style={speechColor ? {
+                    color: chatColorIntensity === 100
+                      ? speechColor
+                      : `oklch(from ${speechColor} calc(l * ${0.98 + chatColorIntensity * 0.0002}) calc(c * ${0.75 + chatColorIntensity * 0.0025}) h)`,
+                  } : undefined}
+                  title={
+                    voiceKey
+                      ? voiceActive
+                        ? 'Stop voice playback'
+                        : `Speak with the voice of ${partSpeakerName}`
                       : undefined
                   }
-                  key={thoughtIndex}
+                  onClick={
+                    voiceKey && partSpeakerName
+                      ? () => onSpeakDialogue({ key: voiceKey, messageId, speakerName: partSpeakerName, text: part.text })
+                      : undefined
+                  }
                 >
-                  <AccountLinkText text={thoughtPart.text} bindings={accountLinks} />
+                  <span style={gradientPhaseStyle(part.text)} className={
+                    speechColor && partSpeakerName && characterColors.has(partSpeakerName) && !isNpcCharacterColor(speechColor)
+                      ? 'dialogue-text-gradient'
+                      : !speechColor && !pendingSpeech
+                        ? 'dialogue-text-gradient narration-text-gradient'
+                        : undefined
+                  }>
+                    {thoughtPartsAt(part.text, partOffsets[index] ?? 0, segmentThoughtRanges).map((thoughtPart, thoughtIndex) => (
+                      <span
+                        className={
+                          thoughtPart.isThought
+                            ? thoughtStyleClass(thoughtTextStyle || defaultThoughtTextStyle)
+                            : undefined
+                        }
+                        key={thoughtIndex}
+                      >
+                        <AccountLinkText text={thoughtPart.text} bindings={accountLinks} />
+                      </span>
+                    ))}
+                  </span>
                 </span>
-              ))}
-            </span>
-          </span>
+              );
+            })}
+          </Fragment>
         );
       })}
     </>
@@ -385,6 +496,11 @@ type MessageRowProps = {
     fotogram: ReturnType<typeof socialPostEngagementByPostId>;
     onlyfriends: ReturnType<typeof socialPostEngagementByPostId>;
   };
+  activePromptRegexScripts?: PromptRegexScript[];
+  richChatHtmlEnabled?: boolean;
+  promptRegexDepth?: number;
+  promptRegexUserName?: string;
+  promptRegexCharName?: string;
 };
 
 /** Re-runs the full per-message render body (dialogue/phone/social bubble
@@ -410,6 +526,8 @@ const MessageRow = memo(function MessageRow(props: MessageRowProps) {
     phoneTimelineGroupsByFirstMessageId, skippedPhoneTimelineMessageIds,
     outsidePhoneDisplayMode, expandedPhoneGroups, setExpandedPhoneGroups,
     socialEngagementByApp,
+    activePromptRegexScripts, richChatHtmlEnabled,
+    promptRegexDepth, promptRegexUserName, promptRegexCharName,
   } = props;
   if (skippedPhoneTimelineMessageIds.has(message.id) || socialTimeline.skippedIds.has(message.id)) {
     return null;
@@ -504,6 +622,15 @@ const MessageRow = memo(function MessageRow(props: MessageRowProps) {
       ? ''
       : message.embeddedPhoneTextAfter;
   })();
+  const sceneHeader = useMemo(() => {
+    if (message.role !== 'output') return null;
+    const textToCheck = compositeTextBefore !== undefined
+      ? stripRecognizedSpeakerLabels(compositeTextBefore, speakerNames)
+      : visibleText;
+    if (!textToCheck) return null;
+    const result = extractSceneHeader(textToCheck);
+    return result.header ? result : null;
+  }, [message.role, compositeTextBefore, visibleText, speakerNames]);
   const isEditingMessage = editingMessageId === message.id;
   const canEditMessage = message.id === editableUserMessageId && !isRunning;
   const effectiveMessageRpDateTime = messageEffectiveRpDateTime(message, phoneMessagesById);
@@ -540,6 +667,12 @@ const MessageRow = memo(function MessageRow(props: MessageRowProps) {
       chatColorIntensity={chatColorIntensity}
       thoughtTextStyle={thoughtTextStyle}
       accountLinks={message.accountLinks}
+      messageRole={message.role}
+      activePromptRegexScripts={activePromptRegexScripts}
+      richChatHtmlEnabled={richChatHtmlEnabled}
+      promptRegexDepth={promptRegexDepth}
+      promptRegexUserName={promptRegexUserName}
+      promptRegexCharName={promptRegexCharName}
     />
   );
   const phoneMessageTimeParts = (phoneMessageId: number) => {
@@ -1419,9 +1552,17 @@ const MessageRow = memo(function MessageRow(props: MessageRowProps) {
                   className="message-composite-bubble"
                   style={{ fontSize: chatTextSize || defaultChatTextSize }}
                 >
+                  {sceneHeader?.header && (
+                    <ChatSceneHeaderCard header={sceneHeader.header} />
+                  )}
                   {compositeTextBefore && (
                     <span className="message-composite-text chat-reading-stripes">
-                      {renderDialogueTextParts(stripRecognizedSpeakerLabels(compositeTextBefore, speakerNames), 'before')}
+                      {renderDialogueTextParts(
+                        sceneHeader
+                          ? sceneHeader.bodyText
+                          : stripRecognizedSpeakerLabels(compositeTextBefore, speakerNames),
+                        'before',
+                      )}
                     </span>
                   )}
                   {embeddedMessengerGroups(message).map((group, groupIndex) => (
@@ -1451,14 +1592,21 @@ const MessageRow = memo(function MessageRow(props: MessageRowProps) {
                     renderRpTime(message.rpDateTime, 'message-rp-time')}
                 </div>
               ) : (visibleText || message.rpDateTime) && (
-                <p style={{ fontSize: chatTextSize || defaultChatTextSize }}>
-                  <span className="chat-reading-stripes">
-                    {renderDialogueTextParts(visibleText, 'main')}
-                  </span>
-                  {rpTimeTrackingEnabled &&
-                    !message.eventInput &&
-                    renderRpTime(message.rpDateTime, 'message-rp-time')}
-                </p>
+                <div className="message-text-wrapper" style={{ fontSize: chatTextSize || defaultChatTextSize }}>
+                  {sceneHeader?.header && (
+                    <ChatSceneHeaderCard header={sceneHeader.header} />
+                  )}
+                  {(!sceneHeader?.header || sceneHeader.bodyText) && (
+                    <p style={{ margin: 0 }}>
+                      <span className="chat-reading-stripes">
+                        {renderDialogueTextParts(sceneHeader ? sceneHeader.bodyText : visibleText, 'main')}
+                      </span>
+                      {rpTimeTrackingEnabled &&
+                        !message.eventInput &&
+                        renderRpTime(message.rpDateTime, 'message-rp-time')}
+                    </p>
+                  )}
+                </div>
               )}
             </>
           )}
@@ -1537,6 +1685,8 @@ const MessageRow = memo(function MessageRow(props: MessageRowProps) {
 type ChatConversationPanelProps = RunProgress & {
   chatMessageAvatarSize?: number;
   chatMessageAvatarsEnabled?: boolean;
+  activePromptRegexScripts?: PromptRegexScript[];
+  richChatHtmlEnabled?: boolean;
   messageStream: MessageStream;
   onStreamContentChange: () => void;
   storyCharacters: StorybookCharacter[];
@@ -1682,6 +1832,8 @@ export function ChatConversationPanel(props: ChatConversationPanelProps) {
 const MemoizedChatConversationPanel = memo(function ChatConversationPanelContent({
   chatMessageAvatarSize = 100,
   chatMessageAvatarsEnabled = true,
+  activePromptRegexScripts,
+  richChatHtmlEnabled = false,
   activity,
   reasoningTokens,
   messageStream,
@@ -2163,6 +2315,42 @@ const MemoizedChatConversationPanel = memo(function ChatConversationPanelContent
     socialMessageRpDateTimeById, socialTimeline, phoneTimelineGroupsByFirstMessageId,
     skippedPhoneTimelineMessageIds]);
 
+  // Compute per-message depth over rendered RP messages only when an active display regex uses depth bounds.
+  // Keeping promptRegexDepth undefined otherwise preserves MessageRow React.memo stability.
+  const displayRegexUsesDepth = useMemo(
+    () =>
+      Boolean(
+        activePromptRegexScripts?.some(
+          (script) =>
+            !script.disabled &&
+            (script.markdownOnly || (!script.promptOnly && !script.markdownOnly)) &&
+            (script.minDepth !== null || script.maxDepth !== null),
+        ),
+      ),
+    [activePromptRegexScripts],
+  );
+  const promptRegexDepthByMessageId = useMemo(() => {
+    if (!displayRegexUsesDepth) return null;
+    const eligibleIds: number[] = [];
+    for (const msg of visibleMessages) {
+      if (skippedPhoneTimelineMessageIds.has(msg.id) || socialTimeline.skippedIds.has(msg.id)) {
+        continue;
+      }
+      if (msg.channel === 'phone' || msg.phoneMessage) continue;
+      if (msg.role !== 'user' && msg.role !== 'output') continue;
+      eligibleIds.push(msg.id);
+    }
+    const map = new Map<number, number>();
+    for (let i = 0; i < eligibleIds.length; i += 1) {
+      map.set(eligibleIds[i], eligibleIds.length - 1 - i);
+    }
+    return map;
+  }, [displayRegexUsesDepth, visibleMessages, skippedPhoneTimelineMessageIds, socialTimeline]);
+  const promptRegexCharName = useMemo(
+    () => appCharacters.find((entry) => entry.id !== selectedCharacter?.id)?.name,
+    [appCharacters, selectedCharacter],
+  );
+
   return (
     <>
       <div
@@ -2179,6 +2367,11 @@ const MemoizedChatConversationPanel = memo(function ChatConversationPanelContent
             key={message.id}
             message={message}
             chatMessageAvatarsEnabled={chatMessageAvatarsEnabled}
+            activePromptRegexScripts={activePromptRegexScripts}
+            richChatHtmlEnabled={richChatHtmlEnabled}
+            promptRegexDepth={promptRegexDepthByMessageId?.get(message.id)}
+            promptRegexUserName={selectedCharacter?.name}
+            promptRegexCharName={promptRegexCharName}
             previousDay={previousDays[index]}
             englishProcessingEnabled={englishProcessingEnabled}
             appCharacters={appCharacters}

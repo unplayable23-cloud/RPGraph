@@ -17,7 +17,9 @@ import { assignCharacterImage, characterAssistantConversation, characterAssistan
   imageStageBatchSize, newAssistantCharacter, nextCharacterAuthoringStage, parseCharacterAssistantResult, runCharacterAuthoringStep,
   undescribedCharacterImages, validateAssistantCharacter,
   type CharacterAssistantMessage, type CharacterAuthoringStep, type CharacterDestination } from '../characters/assistant';
-import { normalizeCharacterImage } from '../characters/assistantMedia';
+import { normalizeCharacterImage, normalizeGeneratedCharacterImage } from '../characters/assistantMedia';
+import { ImageGenerationAssistantDialog } from './ImageGenerationAssistantDialog';
+import type { ImageGenerationAssistantDialogProps } from './ImageGenerationAssistantDialog';
 import { visibleLibraryEntries } from '../characters/librarySummary';
 import { appAvatarDataUrl } from '../characters/portrait';
 import { CharacterAppProfiles } from './CharacterAppProfiles';
@@ -29,6 +31,7 @@ import { JsonSyntaxTextarea } from '../nodes/shared/JsonSyntaxTextarea';
 import { CharacterSaveOptions } from './CharacterSaveOptions';
 import { createCharacterContainer } from '../characters/creator';
 import './characterAssistant.css';
+import { randomId } from '../utils/randomId';
 
 type Props = {
   requiredPassword?: string;
@@ -42,13 +45,21 @@ type Props = {
   defaultConnectionId: string;
   snapshot: NpcLibrarySnapshot | null;
   defaultExportDestination?: 'npc-characters' | 'account-npc-characters';
+  defaultNpcSetId?: string;
   onSaved: () => Promise<unknown>;
   onClose: () => void;
+  /**
+   * Everything the image assistant needs, minus the save target. Optional so
+   * the dialog still works wherever these are not wired; the Generate button
+   * simply does not appear.
+   */
+  imageGeneration?: Omit<ImageGenerationAssistantDialogProps,
+    'saveCharacters' | 'preferredSaveCharacterId' | 'onSaveImage' | 'onClose'>;
 };
 type Source = { destination: CharacterDestination; fileName: string; bundled?: boolean; storybook?: boolean };
 type LoadChoice = { key: string; label: string; source: Source; character?: Character; file?: SavedFileSummary };
 
-export function CharacterAssistantDialog({ requiredPassword = '', referenceCharacters = [], initialEntry, onApplyToRp, rpBusy = false, nodeLlm, connections, providerHealthById, defaultConnectionId, snapshot, defaultExportDestination = 'npc-characters', onSaved, onClose }: Props) {
+export function CharacterAssistantDialog({ requiredPassword = '', referenceCharacters = [], initialEntry, onApplyToRp, rpBusy = false, nodeLlm, connections, providerHealthById, defaultConnectionId, snapshot, defaultExportDestination = 'npc-characters', defaultNpcSetId = 'default', imageGeneration, onSaved, onClose }: Props) {
   const accountPassword = getAccountPassword();
   const [editingRp, setEditingRp] = useState(!!onApplyToRp);
   const [character, setCharacter] = useState<Character>(() => initialEntry ? { ...structuredClone(initialEntry.character), playable: false } : newAssistantCharacter());
@@ -56,6 +67,7 @@ export function CharacterAssistantDialog({ requiredPassword = '', referenceChara
   const revision = useRef(0);
   const request = useRef<AbortController | null>(null);
   const [messages, setMessages] = useState<CharacterAssistantMessage[]>([]);
+  const [generateImageOpen, setGenerateImageOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [referenceIds, setReferenceIds] = useState<string[]>([]);
   const relationshipCharacters = characterReferenceCandidates([character], referenceCharacters.length ? referenceCharacters : visibleLibraryEntries(snapshot?.entries ?? []).map((entry) => entry.character));
@@ -191,19 +203,40 @@ export function CharacterAssistantDialog({ requiredPassword = '', referenceChara
       validateAssistantCharacter(character);
       const container = createCharacterContainer({ ...character, playable: false }, includePosts, includeReceivedImages);
       if (protection === 'encrypted' && !savePassword) throw new Error('Enter a password or PIN.');
+      const targetNpcSetId = initialEntry?.tier === 'user'
+        ? (initialEntry.setId ?? 'default')
+        : defaultNpcSetId;
+      const baseFileName = (fileName: string) =>
+        (fileName.split('/').pop() ?? fileName).replace(/\.json$/i, '');
       let name = preparedName ?? (source?.destination === destination && !source.bundled && !source.storybook
-        ? source.fileName.replace(/\.json$/i, '') : character.name);
+        ? baseFileName(source.fileName) : character.name);
       if ((destination === 'npc-characters' || destination === 'account-npc-characters') && !preparedName) {
         const library = await window.rpgraph.reloadNpcLibrary();
-        const matches = library.entries.filter((entry) => entry.tier === (destination === 'account-npc-characters' ? 'account' : 'user') && entry.character.id === character.id);
+        const matches = library.entries.filter((entry) =>
+          entry.tier === (destination === 'account-npc-characters' ? 'account' : 'user') &&
+          entry.character.id === character.id &&
+          (destination !== 'npc-characters' || (entry.setId ?? 'default') === targetNpcSetId),
+        );
         if (matches.length > 1) throw new Error('Multiple local NPC files have this identity. Resolve them before saving.');
-        if (matches[0]) name = matches[0].fileName.replace(/\.json$/i, '');
+        if (matches[0]) name = baseFileName(matches[0].fileName);
       }
       if (destination === 'choose') {
         const result = await window.rpgraph.saveRpgraphFileToPath({ kind: 'character', name: character.name, characterCard: container, protection, password: savePassword });
         if (result.canceled) return;
       } else {
-        const result = await window.rpgraph.saveCharacter(name, container, protection, savePassword, overwrite, destination);
+        const npcSetArg =
+          destination === 'npc-characters' && targetNpcSetId && targetNpcSetId !== 'default'
+            ? [targetNpcSetId] as const
+            : [];
+        const result = await window.rpgraph.saveCharacter(
+          name,
+          container,
+          protection,
+          savePassword,
+          overwrite,
+          destination,
+          ...npcSetArg,
+        );
         if (result.conflict) {
           setConfirm({ message: `${result.fileName} already exists. Replace it with this character?`, label: 'Replace file', action: () => { void save(true, name); } });
           return;
@@ -387,11 +420,11 @@ export function CharacterAssistantDialog({ requiredPassword = '', referenceChara
                 {(character.apps?.[app]?.initialPosts ?? []).map((post) => <label key={post.id}><span>{character.images.find((image) => image.id === post.imageId)?.name ?? 'Text post'}</span><textarea value={post.text} onChange={(event) => {
                   const account = character.apps![app]!; change({ ...character, apps: { ...character.apps, [app]: { ...account, initialPosts: account.initialPosts!.map((entry) => entry.id === post.id ? { ...entry, text: event.target.value } : entry) } } });
                 }} /><button className="contextual-action-button nodrag" type="button" onClick={() => { const account = character.apps![app]!; change({ ...character, apps: { ...character.apps, [app]: { ...account, initialPosts: account.initialPosts!.filter((entry) => entry.id !== post.id) } } }); }}>Remove post</button></label>)}
-                <button className="contextual-action-button nodrag" type="button" disabled={!character.apps?.[app]} onClick={() => { const account = character.apps![app]!; change({ ...character, apps: { ...character.apps, [app]: { ...account, initialPosts: [...account.initialPosts ?? [], { id: crypto.randomUUID(), text: '' }] } } }); }}>Add text post</button>
+                <button className="contextual-action-button nodrag" type="button" disabled={!character.apps?.[app]} onClick={() => { const account = character.apps![app]!; change({ ...character, apps: { ...character.apps, [app]: { ...account, initialPosts: [...account.initialPosts ?? [], { id: randomId(), text: '' }] } } }); }}>Add text post</button>
               </div>)}</details>
             </fieldset>}
           </article>
-          <section className="character-assistant-gallery"><div className="character-assistant-inline"><h3>Gallery · {character.images.length}</h3><button className="contextual-action-button nodrag" type="button" disabled={ioBusy} onClick={() => setFacePickImageId('')}>Manage Portraits</button><button className="contextual-action-button nodrag" type="button" disabled={ioBusy} onClick={() => imageInput.current?.click()}>Add Images</button></div>
+          <section className="character-assistant-gallery"><div className="character-assistant-inline"><h3>Gallery · {character.images.length}</h3><button className="contextual-action-button nodrag" type="button" disabled={ioBusy} onClick={() => setFacePickImageId('')}>Manage Portraits</button><button className="contextual-action-button nodrag" type="button" disabled={ioBusy} onClick={() => imageInput.current?.click()}>Add Images</button>{imageGeneration && <button className="contextual-action-button nodrag" type="button" disabled={ioBusy || busy} onClick={() => setGenerateImageOpen(true)}>Generate Image</button>}</div>
             <p>F: Fotogram post · O: OnlyFriends post · M: MatchMe photo. Select “Attach” to show an image to the assistant.</p>
             {character.images.map((image) => <article key={image.id} className="character-assistant-image">
               <img src={image.dataUrl} alt={image.description || image.name} loading="lazy" />
@@ -488,6 +521,29 @@ export function CharacterAssistantDialog({ requiredPassword = '', referenceChara
         onClose={() => setFacePickImageId(undefined)} onChange={(next) => {
           try { validateAssistantCharacter(next); change(next); } catch (error) { setStatus(errorText(error)); }
         }} />}
+
+      {generateImageOpen && imageGeneration && <ImageGenerationAssistantDialog
+        {...imageGeneration}
+        // The draft is the only save target here: it may be a local NPC file
+        // that is not in the running story at all, so the Storybook gallery
+        // path used by the phone picker does not apply.
+        saveCharacters={[{ id: character.id, name: character.name || 'Character draft', images: character.images }]}
+        preferredSaveCharacterId={character.id}
+        onSaveImage={async ({ dataUrl, description }) => {
+          const image = await normalizeGeneratedCharacterImage(
+            dataUrl,
+            `${(character.name || 'character').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-generated.png`,
+          );
+          const next = {
+            ...current.current,
+            images: [...current.current.images, { ...image, description: description || '' }],
+          };
+          validateAssistantCharacter(next);
+          change(next);
+          setStatus(`Added a generated image to ${next.name || 'the character'}.`);
+        }}
+        onClose={() => setGenerateImageOpen(false)}
+      />}
 
     </section>
   </div>;

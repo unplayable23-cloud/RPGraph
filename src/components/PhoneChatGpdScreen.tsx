@@ -52,6 +52,30 @@ export function PhoneChatGpdScreen({
   const activeChatStreaming = streaming?.chatId === activeChat?.id ? streaming : undefined;
   const [draft, setDraft] = useState('');
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    if (typeof window.matchMedia === 'function') return window.matchMedia('(max-width: 900px)').matches;
+    return window.innerWidth <= 900;
+  });
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const effectiveSidebarOpen = isMobile ? mobileSidebarOpen : sidebarOpen;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (typeof window.matchMedia === 'function') {
+      const mq = window.matchMedia('(max-width: 900px)');
+      const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
+      if (typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', onChange);
+        return () => mq.removeEventListener('change', onChange);
+      }
+      mq.addListener(onChange);
+      return () => mq.removeListener(onChange);
+    }
+    const handleResize = () => setIsMobile(window.innerWidth <= 900);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
   // Live width during a resize drag; committed to the settings on release.
   const [draggedWidth, setDraggedWidth] = useState<number>();
   const threadRef = useRef<HTMLDivElement | null>(null);
@@ -167,10 +191,10 @@ export function PhoneChatGpdScreen({
         <button
           type="button"
           className="phone-chatgpd-chats-button"
-          onClick={() => onSidebarOpenChange(!sidebarOpen)}
-          aria-expanded={sidebarOpen}
-          aria-label={sidebarOpen ? 'Collapse chat list' : 'Expand chat list'}
-          title={sidebarOpen ? 'Collapse chat list' : 'Expand chat list'}
+          onClick={() => (isMobile ? setMobileSidebarOpen((open) => !open) : onSidebarOpenChange(!sidebarOpen))}
+          aria-expanded={effectiveSidebarOpen}
+          aria-label={effectiveSidebarOpen ? 'Collapse chat list' : 'Expand chat list'}
+          title={effectiveSidebarOpen ? 'Collapse chat list' : 'Expand chat list'}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <line x1="4" y1="6" x2="20" y2="6" />
@@ -230,17 +254,27 @@ export function PhoneChatGpdScreen({
         </button>
       </header>
       <div className="phone-chatgpd-body" ref={bodyRef}>
-        {sidebarOpen && (
+        {effectiveSidebarOpen && (
           <>
+            {isMobile && (
+              <div
+                className="phone-chatgpd-drawer-backdrop"
+                aria-hidden="true"
+                onClick={() => setMobileSidebarOpen(false)}
+              />
+            )}
             <aside
               className="phone-chatgpd-sidebar"
-              style={{ width: draggedWidth ?? sidebarWidth }}
+              style={isMobile ? undefined : { width: draggedWidth ?? sidebarWidth }}
               aria-label="ChatGPD chats"
             >
               <button
                 type="button"
                 className="phone-chatgpd-new-chat"
-                onClick={() => chatGpd.startNewChat()}
+                onClick={() => {
+                  chatGpd.startNewChat();
+                  if (isMobile) setMobileSidebarOpen(false);
+                }}
               >
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <line x1="12" y1="5" x2="12" y2="19" />
@@ -257,7 +291,10 @@ export function PhoneChatGpdScreen({
                     <button
                       type="button"
                       className="phone-chatgpd-chat-title"
-                      onClick={() => chatGpd.selectChat(chat.id)}
+                      onClick={() => {
+                        chatGpd.selectChat(chat.id);
+                        if (isMobile) setMobileSidebarOpen(false);
+                      }}
                     >
                       {chat.title.trim() || chat.messages[0]?.text || 'New chat'}
                     </button>

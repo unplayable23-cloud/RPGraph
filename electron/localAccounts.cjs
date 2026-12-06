@@ -98,7 +98,8 @@ function createLocalAccounts(userData) {
         try { await fs.mkdir(root, { mode: 0o700 }); }
         catch (error) { if (error.code === 'EEXIST') throw new Error('This username already exists.', { cause: error }); throw error; }
         try {
-          for (const folder of ['files', 'characters', 'npc-characters']) {
+          // 'files' before its subfolders: these are created one level at a time.
+          for (const folder of ['files', 'characters', 'npc-characters', 'files/saves', 'files/lorebooks']) {
             await fs.mkdir(path.join(root, folder), { mode: 0o700 });
           }
           await fs.writeFile(path.join(root, 'account.json'), JSON.stringify({

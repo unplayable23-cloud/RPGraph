@@ -6,8 +6,10 @@ import { resolveSocialPostCommand, resolveSocialPostReference, socialThreadImage
 import { socialPublishedLinkContext, socialReactionAccountContext } from '../characters/socialReactionAccounts';
 import { postsWithInitialContent } from '../characters/publications';
 import { resolveWhatsUpMessageParticipants } from '../characters/messageIdentity';
+import { buildNpcCaptureTurnText } from '../characters/automaticTurnNpcCapture';
 import { applyMatchMeAction, matchMeState, matchMeMessageAllowed, incomingMatchMeMessage } from '../chat/matchMe';
 import { socialMessagePreviewLinks } from '../chat/socialMessagePreview';
+import { createHistoryRegexTransform } from '../prompts/regexEngine';
 // runGraph orchestration hook, extracted verbatim from App.tsx (Etappe 2, APP_ZERLEGUNG.md).
 // Pure move: all component-scope dependencies arrive via the options object; the run
 // body is unchanged. nodesRef discipline: runGraph writes nodesRef.current manually and
@@ -239,9 +241,13 @@ type UseGraphRunOptions = Pick<
   commitSimulatedAiChats: (turnId: string, chats: SimulatedAiChatCommit[]) => void;
   commitCreatedPhoneNotes: (turnId: string, notes: CreatedPhoneNoteCommit[]) => void;
   commitDeletedPhoneNotes: (notes: DeletedPhoneNoteCommit[]) => void;
+  commitTurnInventory?: (turnId: string, outputText: string, inputText: string, characterId?: string) => void;
+  commitTurnNpcCapture?: (turnText: string) => void;
+  devicesByCharacter?: import('../devices/deviceInventory').DevicesByCharacter;
   workflowSettingsValuesForGraph: () => NonNullable<ExecuteGraphOptions['settingsValues']>;
   settingsValueDefinitionsRef: Ref<NonNullable<ExecuteGraphOptions['settingsValueDefinitions']>>;
   promptActionSettings: NonNullable<ExecuteGraphOptions['promptActionSettings']>;
+  activePromptPreset?: ExecuteGraphOptions['activePromptPreset'];
   workflowSettingsValuesRef: Ref<NonNullable<Parameters<typeof captureTurnRuntime>[1]>>;
   characterStorybookNodes: readonly unknown[];
   appCharacters: () => StorybookCharacter[];
@@ -411,9 +417,13 @@ export function useGraphRun(options: UseGraphRunOptions) {
     commitSimulatedAiChats,
     commitCreatedPhoneNotes,
     commitDeletedPhoneNotes,
+    commitTurnInventory,
+    commitTurnNpcCapture,
+    devicesByCharacter,
     workflowSettingsValuesForGraph,
     settingsValueDefinitionsRef,
     promptActionSettings,
+    activePromptPreset,
     workflowSettingsValuesRef,
     characterStorybookNodes,
     appCharacters,
@@ -843,13 +853,19 @@ export function useGraphRun(options: UseGraphRunOptions) {
       .forEach((node) => updateRuntimeNode(node.id, { llmCallStats: [] }));
     updateRuntimeNode(inputNode.id, { llmCallStats: [] });
     updateRuntimeNode(outputNode.id, { llmCallStats: [] });
+    const runCharacters = appCharacters();
+    const promptRegexTransform = createHistoryRegexTransform(activePromptPreset?.regexScripts, {
+      user: selectedCharacter?.name,
+      char: runCharacters.find((entry) => entry.id !== selectedCharacter?.id)?.name,
+    });
     const originalHistory = formatChatHistory(
       historyMessages,
       false,
       rpDateTimeFormat,
       rpWeekdayLanguage,
       undefined,
-      appCharacters(),
+      runCharacters,
+      promptRegexTransform,
     );
     const translatedHistory = formatChatHistory(
       historyMessages,
@@ -857,7 +873,8 @@ export function useGraphRun(options: UseGraphRunOptions) {
       rpDateTimeFormat,
       rpWeekdayLanguage,
       undefined,
-      appCharacters(),
+      runCharacters,
+      promptRegexTransform,
     );
     const turnModeOverrideValue = turnModeOverride;
     const shouldAppendInputMessage =
@@ -1662,6 +1679,7 @@ export function useGraphRun(options: UseGraphRunOptions) {
         translatedHistory,
         historyMessages,
         appCharacters: appCharacters(),
+        devicesByCharacter,
         matchMeDirectMessage: socialDirectMessage?.app === 'matchme' ? socialDirectMessage : undefined,
         userControlledCharacterId: (isAutoplayRun || isAutoTurn || isNarratorTurn) ? undefined : inputCharacter?.id,
         llm: nodeLlm.withAbortSignal(runSignal).withRequestObserver(traceRecorder.observe('response')),
@@ -1702,6 +1720,7 @@ export function useGraphRun(options: UseGraphRunOptions) {
           return interaction.translatedAnswer ?? interaction.answer;
         } : undefined,
         promptActionSettings,
+        activePromptPreset,
         onWorkflowVariablesSet: setWorkflowVariablesForResponseRun,
         rpDateTimeFormat,
         rpWeekdayLanguage,
@@ -3177,6 +3196,7 @@ export function useGraphRun(options: UseGraphRunOptions) {
         rpWeekdayLanguage,
         undefined,
         appCharacters(),
+        promptRegexTransform,
       );
       const completedTranslatedHistory = formatChatHistory(
         completedHistoryMessages,
@@ -3185,6 +3205,7 @@ export function useGraphRun(options: UseGraphRunOptions) {
         rpWeekdayLanguage,
         undefined,
         appCharacters(),
+        promptRegexTransform,
       );
       if (!directActionOnly) {
         tracePhase = 'prepare-next-turn';
@@ -3223,6 +3244,7 @@ export function useGraphRun(options: UseGraphRunOptions) {
           settingsValues: workflowSettingsValuesForGraph(),
           settingsValueDefinitions: settingsValueDefinitionsRef.current,
           promptActionSettings,
+          activePromptPreset,
           onWorkflowVariablesSet: setWorkflowVariablesFromCommands,
           rpDateTimeFormat,
           rpWeekdayLanguage,
@@ -3251,6 +3273,11 @@ export function useGraphRun(options: UseGraphRunOptions) {
       commitSimulatedAiChats(turnId, allSimulatedAiChatCommits);
       commitCreatedPhoneNotes(turnId, allCreatedPhoneNoteCommits);
       commitDeletedPhoneNotes(directDeletedPhoneNoteCommits);
+      commitTurnInventory?.(turnId, rpOutput, storedInputGraphText, inputCharacter?.id ?? selectedCharacter?.id);
+      const npcCaptureTurnText = buildNpcCaptureTurnText(rpOutput, collectedTurn?.outputMessages ?? []);
+      if (npcCaptureTurnText) {
+        commitTurnNpcCapture?.(npcCaptureTurnText);
+      }
       const committedTurn = commitCollectedTurn(
         storedInputGraphText,
         rpOutput,

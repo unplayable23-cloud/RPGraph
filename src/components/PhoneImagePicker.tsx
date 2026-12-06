@@ -9,6 +9,7 @@ import type {
   ImageGenerationSettings,
   ImageAssistantModelState,
 } from '../chat/imageGenerationAssistant';
+import type { AvailableComfyModels } from '../app/useProviderConnections';
 
 type PhoneImagePickerProps = {
   openCameraOnMount?: boolean;
@@ -30,6 +31,8 @@ type PhoneImagePickerProps = {
   saveCharacters: StorybookCharacter[];
   preferredSaveCharacterId?: string;
   imageAssistantModelStateById: Record<string, ImageAssistantModelState>;
+  availableComfyModels?: AvailableComfyModels;
+  onLoadComfyModels?: (connection: ConnectionPreset) => void;
   onSetImageAssistantLlmModelLoaded: (providerId: string, loaded: boolean) => Promise<void>;
   onUnloadImageAssistantComfyModel: (providerId: string) => Promise<void>;
   onRefreshImageAssistantModelState: (providerId: string) => void;
@@ -82,6 +85,8 @@ export function PhoneImagePicker({
   saveCharacters,
   preferredSaveCharacterId,
   imageAssistantModelStateById,
+  availableComfyModels,
+  onLoadComfyModels,
   onSetImageAssistantLlmModelLoaded,
   onUnloadImageAssistantComfyModel,
   onRefreshImageAssistantModelState,
@@ -215,6 +220,8 @@ export function PhoneImagePicker({
           saveCharacters={saveCharacters.map((character) => ({ id: character.id, name: character.name, images: character.images ?? [] }))}
           preferredSaveCharacterId={preferredSaveCharacterId}
           modelStateById={imageAssistantModelStateById}
+          availableComfyModels={availableComfyModels}
+          onLoadComfyModels={onLoadComfyModels}
           onSetLlmModelLoaded={onSetImageAssistantLlmModelLoaded}
           onUnloadComfyModel={onUnloadImageAssistantComfyModel}
           onRefreshModelState={onRefreshImageAssistantModelState}

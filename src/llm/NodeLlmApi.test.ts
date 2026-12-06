@@ -110,3 +110,29 @@ it.each([false, true])('preserves ChatGPT thinking and vision when dispatching (
     connection: { reasoningEffort: 'high' }, images,
   });
 });
+
+it('applies connection maxTokens as default and cap across requests', async () => {
+  const chatCompletion = vi.fn().mockResolvedValue({
+    text: 'Done',
+    stats: { inputTokens: 1, outputTokens: 1, totalTokens: 2, durationMs: 1 },
+  });
+  vi.stubGlobal('window', { rpgraph: { chatCompletion } });
+  const api = new NodeLlmApi({
+    resolveConnection: async () => ({
+      ...connection,
+      maxTokens: 950,
+    }),
+  });
+
+  // Unspecified request.maxTokens uses connection.maxTokens (950)
+  await api.complete({ label: 'Default', prompt: 'Hello' });
+  expect(chatCompletion.mock.calls[0][0].maxTokens).toBe(950);
+
+  // Higher request.maxTokens is capped at connection.maxTokens (950)
+  await api.complete({ label: 'Capped', prompt: 'Hello', maxTokens: 2000 });
+  expect(chatCompletion.mock.calls[1][0].maxTokens).toBe(950);
+
+  // Lower request.maxTokens stays lower (200)
+  await api.complete({ label: 'Lower', prompt: 'Hello', maxTokens: 200 });
+  expect(chatCompletion.mock.calls[2][0].maxTokens).toBe(200);
+});

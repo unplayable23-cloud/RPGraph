@@ -20,6 +20,9 @@ export type NodeLlmRequest = {
   contributesToTokenCalibration?: boolean;
   maxTokens?: number;
   temperature?: number;
+  topP?: number;
+  presencePenalty?: number;
+  frequencyPenalty?: number;
   fastTask?: boolean;
   useConnectionSampling?: boolean;
   signal?: AbortSignal;

@@ -14,8 +14,8 @@
   },
   "9": {
     "inputs": {
-      "scheduler": "beta",
-      "steps": 4,
+      "scheduler": "{{scheduler}}",
+      "steps": "{{steps}}",
       "denoise": 1,
       "model": [
         "8",
@@ -29,7 +29,7 @@
   },
   "10": {
     "inputs": {
-      "sampler_name": "res_2s"
+      "sampler_name": "{{sampler}}"
     },
     "class_type": "KSamplerSelect",
     "_meta": {
@@ -38,7 +38,7 @@
   },
   "11": {
     "inputs": {
-      "cfg": 1,
+      "cfg": "{{cfg}}",
       "model": [
         "8",
         0

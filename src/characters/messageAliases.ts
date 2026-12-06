@@ -28,10 +28,47 @@ export function looseAccountLinkIdentity(value: string, app: (typeof accountLink
   return trimmed.startsWith('@') ? undefined : accountLinkIdentity(`@${trimmed}`, app);
 }
 
+/** Full-name variants when a name embeds a quoted/parenthesized nickname or uses a surname initial ("Shane D."). */
+function derivedCharacterNameAliases(name: string): string[] {
+  const trimmed = name.trim();
+  const variants: string[] = [];
+  const addFirstAndLastInitial = (firstPart: string, surnamePart: string) => {
+    const cleanFirst = firstPart.trim();
+    const surnameTokens = surnamePart.trim().split(/\s+/).filter(Boolean);
+    const lastToken = surnameTokens[surnameTokens.length - 1] ?? '';
+    const initial = /^[A-Za-z]/.exec(lastToken)?.[0];
+    if (cleanFirst && initial && lastToken.length > 1) {
+      variants.push(`${cleanFirst} ${initial}.`, `${cleanFirst} ${initial}`);
+    }
+  };
+
+  const nickMatch = /^(.+?)\s+(?:['""‘’“”]([^'""‘’“”]+)['""‘’“”]|\(([^()]+)\))\s+(.+)$/.exec(trimmed);
+  if (nickMatch) {
+    const first = nickMatch[1].trim();
+    const nick = (nickMatch[2] ?? nickMatch[3] ?? '').trim();
+    const rest = nickMatch[4].trim();
+    if (first && rest) {
+      variants.push(`${first} ${rest}`);
+      addFirstAndLastInitial(first, rest);
+    }
+    if (nick && rest) {
+      variants.push(`${nick} ${rest}`);
+      addFirstAndLastInitial(nick, rest);
+    }
+    return variants;
+  }
+
+  const parts = trimmed.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    addFirstAndLastInitial(parts[0], parts[parts.length - 1]);
+  }
+  return variants;
+}
+
 /** Presentation aliases identify an owner; delivery still requires a target-app account. */
 export function characterMessageAliases(character: StorybookCharacter): string[] {
   const accounts = Object.values(character.apps ?? {});
-  return [character.name, ...accounts.flatMap((account) => account ? [
+  return [character.name, ...derivedCharacterNameAliases(character.name), ...accounts.flatMap((account) => account ? [
     account.profileName ?? '', account.displayName ?? '', account.username ?? '', ...(account.legacyHandles ?? []),
   ] : []), ...(!character.apps ? [character.social.fotogramUsername, character.social.onlyfriendsUsername,
     character.social.plotTwist?.name ?? ''] : [])].filter((alias): alias is string => !!alias?.trim());

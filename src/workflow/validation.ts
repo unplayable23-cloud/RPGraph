@@ -234,6 +234,24 @@ function isPortSnapshot(value: unknown) {
   );
 }
 
+function isLorebookInjectionSettings(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (value.sectionLabel === undefined || typeof value.sectionLabel === 'string')
+    && (value.includeBeforeContext === undefined || typeof value.includeBeforeContext === 'boolean')
+    && (value.includeAfterContext === undefined || typeof value.includeAfterContext === 'boolean');
+}
+
+function isLorebookActivation(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (value.diagnostics === undefined || Array.isArray(value.diagnostics))
+    && (value.usedTokens === undefined || typeof value.usedTokens === 'number')
+    && (value.budget === undefined || typeof value.budget === 'number');
+}
+
 function isWorkflowNodeData(value: unknown): value is WorkflowNodeData {
   if (
     !isRecord(value) ||
@@ -396,6 +414,22 @@ function isWorkflowNodeData(value: unknown): value is WorkflowNodeData {
     !isOptionalString(value.storybookFilePath) ||
     (value.storybookFormattedTextSettings !== undefined &&
       !isRpStorybookFormattedTextSettings(value.storybookFormattedTextSettings)) ||
+    (value.nodeType === 'lorebook' &&
+      (
+        (value.lorebookFileNames !== undefined && !isStringArray(value.lorebookFileNames)) ||
+        (value.lorebookGlobalFileNames !== undefined && !isStringArray(value.lorebookGlobalFileNames)) ||
+        (value.lorebookInjectionSettings !== undefined && !isLorebookInjectionSettings(value.lorebookInjectionSettings)) ||
+        (value.lorebookStatus !== undefined && typeof value.lorebookStatus !== 'string') ||
+        (value.lorebookActivation !== undefined && !isLorebookActivation(value.lorebookActivation))
+      )) ||
+    (value.storyMemoryState !== undefined && !isRecord(value.storyMemoryState)) ||
+    !isOptionalFiniteNumber(value.storyMemoryInterval) ||
+    (value.storyMemoryPrompt !== undefined && !isRecord(value.storyMemoryPrompt)) ||
+    (value.storyMemoryStatus !== undefined && typeof value.storyMemoryStatus !== 'string') ||
+    (value.characterMemoryState !== undefined && !isRecord(value.characterMemoryState)) ||
+    !isOptionalFiniteNumber(value.characterMemoryInterval) ||
+    (value.characterMemoryStatus !== undefined && typeof value.characterMemoryStatus !== 'string') ||
+    (value.characterMemoryTargets !== undefined && value.characterMemoryTargets !== 'all-present' && value.characterMemoryTargets !== 'speaking-only') ||
     (value.customNodeDefinition !== undefined &&
       !isCustomNodeDefinition(value.customNodeDefinition)) ||
     (value.customNodeRuntimeDisplays !== undefined &&

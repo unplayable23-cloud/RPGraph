@@ -19,6 +19,9 @@ import type {
   ImageAssistantModelState,
 } from '../chat/imageGenerationAssistant';
 import { imageAssistantInstructions } from '../chat/imageGenerationAssistant';
+import type { AvailableComfyModels } from '../app/useProviderConnections';
+import type { ComfyLoraSlot } from '../types';
+import { comfyCharacterLoraName } from '../settings';
 import { defaultComfyHeight, defaultComfyWidth, validComfyDimension } from '../settings';
 import { isLocalProviderConnection } from '../llm/providerKind';
 import { TextMetricsApi } from '../llm/tokenMetrics';
@@ -41,8 +44,19 @@ class ImageSettingsError extends Error {
   }
 }
 
-type ImageGenerationAssistantDialogProps = {
+export type ImageGenerationAssistantDialogProps = {
   connections: ConnectionPreset[];
+  /**
+   * ComfyUI's own lists, loaded by the Providers dialog. Absent or empty lists
+   * fall back to free text, so an unchecked connection is still usable.
+   */
+  availableComfyModels?: AvailableComfyModels;
+  /**
+   * Loads ComfyUI's checkpoint/VAE/sampler lists for a connection. Called once
+   * per connection when the lists are empty, so the pickers populate without
+   * the user first visiting Providers and pressing Check Models.
+   */
+  onLoadComfyModels?: (connection: ConnectionPreset) => void;
   providerHealthById: Record<string, ProviderConnectionHealth>;
   availableCharacterLoras: string[];
   characterContext: string;
@@ -103,6 +117,8 @@ export function ImageGenerationAssistantDialog({
   onSubmitAssistantMessage,
   onGenerateImages,
   onSaveImage,
+  availableComfyModels,
+  onLoadComfyModels,
 }: ImageGenerationAssistantDialogProps) {
   const llmConnections = connections.filter((connection) => isTextGenerationConnection(connection, providerHealthById[connection.id]));
   const imageConnections = connections.filter((connection) => isImageGenerationConnection(connection, providerHealthById[connection.id]));
@@ -193,6 +209,21 @@ export function ImageGenerationAssistantDialog({
   const loraConnection = connections.find((connection) => connection.id === imageProvider);
   const loraKey = JSON.stringify([loraConnection?.id, loraConnection?.comfyWorkflowPath, loraConnection?.comfyDiffusionModelName, loraConnection?.comfyCheckpointName, loraConnection?.comfyLoraSlots, settingsCharacterLora]);
   const [loraOverride, setLoraOverride] = useState('');
+
+  // Ask ComfyUI for its lists the first time an image connection is used here,
+  // so the settings pickers are populated without a trip to Providers. One
+  // attempt per connection: a failed or offline server must not be retried in
+  // a loop every render.
+  const requestedComfyLists = useRef(new Set<string>());
+  useEffect(() => {
+    if (!onLoadComfyModels || !loraConnection || !isComfyImageConnection(loraConnection)) return;
+    if (requestedComfyLists.current.has(loraConnection.id)) return;
+    const alreadyLoaded = (availableComfyModels?.checkpoints?.length ?? 0) > 0 ||
+      (availableComfyModels?.diffusion_models?.length ?? 0) > 0;
+    if (alreadyLoaded) return;
+    requestedComfyLists.current.add(loraConnection.id);
+    onLoadComfyModels(loraConnection);
+  }, [onLoadComfyModels, loraConnection, availableComfyModels]);
   const loraStatus = characterLoraStatus(loraConnection, settingsCharacterLora, loraOverride === loraKey);
   const loraNotice = imageSupportsLora && settingsCharacterLora && !loraStatus.active
     ? `Character LoRA "${settingsCharacterLora}" disabled. ${loraStatus.reason}` : '';
@@ -255,6 +286,45 @@ export function ImageGenerationAssistantDialog({
     }
   }
 
+  /** The form and the JSON editor share one source of truth: `settingsText`. */
+  const settingsRecord = (() => {
+    try {
+      const value = JSON.parse(settingsText) as unknown;
+      return value && typeof value === 'object' && !Array.isArray(value)
+        ? value as Record<string, unknown>
+        : {};
+    } catch {
+      return {};
+    }
+  })();
+
+  function patchSettings(key: string, value: string | number | undefined) {
+    const next = { ...settingsRecord };
+    // An empty field means "use the connection's setting", so the key is
+    // removed rather than written as an empty string.
+    if (value === undefined || value === '') delete next[key];
+    else next[key] = value;
+    setSettingsText(JSON.stringify(next, null, 2));
+    setSettingsError('');
+  }
+
+  const settingsLoraSlots: ComfyLoraSlot[] = Array.isArray(settingsRecord.loraSlots)
+    ? (settingsRecord.loraSlots as ComfyLoraSlot[])
+    : (loraConnection?.comfyLoraSlots ?? []);
+
+  function patchLoraSlots(next: ComfyLoraSlot[]) {
+    const record = { ...settingsRecord };
+    if (next.length === 0) delete record.loraSlots;
+    else record.loraSlots = next;
+    setSettingsText(JSON.stringify(record, null, 2));
+    setSettingsError('');
+  }
+
+  const settingsFieldText = (key: string) =>
+    typeof settingsRecord[key] === 'string' ? settingsRecord[key] as string : '';
+  const settingsFieldNumber = (key: string) =>
+    typeof settingsRecord[key] === 'number' ? String(settingsRecord[key]) : '';
+
   function readSettings(): ImageGenerationSettings {
     if (!imageSupportsLora) return { width: defaultComfyWidth, height: defaultComfyHeight, characterLora: '', aspectRatio };
     let value: unknown;
@@ -278,11 +348,58 @@ export function ImageGenerationAssistantDialog({
     if (characterLora && !availableLoraEntries.some((entry) => entry.loraName === characterLora)) {
       throw new ImageSettingsError('Image Settings must use a Character LoRA defined in the Storybook.');
     }
+    // Optional per-image ComfyUI overrides. Anything omitted falls back to the
+    // connection's own setting, so an empty object behaves exactly as before.
+    const text = (key: string) => {
+      const value = record[key];
+      if (value === undefined || value === null || value === '') return undefined;
+      if (typeof value !== 'string') {
+        throw new ImageSettingsError(`Image Settings "${key}" must be text.`);
+      }
+      return value.trim() || undefined;
+    };
+    const number = (key: string, min: number, max: number) => {
+      const value = record[key];
+      if (value === undefined || value === null || value === '') return undefined;
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) {
+        throw new ImageSettingsError(`Image Settings "${key}" must be a number from ${min} through ${max}.`);
+      }
+      return value;
+    };
+
     return {
       width: validComfyDimension(record.width, defaultComfyWidth),
       height: validComfyDimension(record.height, defaultComfyHeight),
       characterLora,
+      checkpointName: text('checkpointName'),
+      diffusionModelName: text('diffusionModelName'),
+      vaeName: text('vaeName'),
+      textEncoderName: text('textEncoderName'),
+      sampler: text('sampler'),
+      scheduler: text('scheduler'),
+      steps: number('steps', 1, 200),
+      cfg: number('cfg', 0, 100),
+      loraSlots: readLoraSlots(record.loraSlots),
     };
+  }
+
+  function readLoraSlots(value: unknown): ComfyLoraSlot[] | undefined {
+    if (value === undefined || value === null) return undefined;
+    if (!Array.isArray(value)) {
+      throw new ImageSettingsError('Image Settings "loraSlots" must be a list.');
+    }
+    return value.map((entry, index) => {
+      const slot = entry as Record<string, unknown>;
+      const name = typeof slot?.name === 'string' ? slot.name.trim() : '';
+      const strength = slot?.strength;
+      if (!name) {
+        throw new ImageSettingsError(`LoRA ${index + 1} needs a name.`);
+      }
+      if (typeof strength !== 'number' || !Number.isFinite(strength) || strength < -10 || strength > 10) {
+        throw new ImageSettingsError(`LoRA "${name}" needs a strength from -10 through 10.`);
+      }
+      return { name, strength };
+    });
   }
 
   function applyAssistantResult(result: ImageGenerationAssistantResult) {
@@ -760,6 +877,137 @@ export function ImageGenerationAssistantDialog({
                   disabled={isSubmitting}
                 />
               ) : (
+                <>
+                <div className="image-generation-settings-form">
+                  <div className="image-generation-settings-grid">
+                    {([
+                      ['checkpointName', 'Checkpoint', availableComfyModels?.checkpoints],
+                      ['diffusionModelName', 'Diffusion model', availableComfyModels?.diffusion_models],
+                      ['vaeName', 'VAE', availableComfyModels?.vae],
+                      ['textEncoderName', 'Text encoder / CLIP', availableComfyModels?.text_encoders],
+                      ['sampler', 'Sampler', availableComfyModels?.samplers],
+                      ['scheduler', 'Scheduler', availableComfyModels?.schedulers],
+                    ] as const).map(([key, label, options]) => (
+                      <label key={key} className="image-generation-settings-field">
+                        <span>{label}</span>
+                        {options && options.length > 0 ? (
+                          <select
+                            value={settingsFieldText(key)}
+                            disabled={isSubmitting || isGenerating}
+                            onChange={(event) => patchSettings(key, event.currentTarget.value)}
+                          >
+                            <option value="">Connection default</option>
+                            {options.map((option) => <option key={option} value={option}>{option}</option>)}
+                          </select>
+                        ) : (
+                          // Nothing loaded for this connection yet, so free text
+                          // beats an empty dropdown the user cannot escape.
+                          <input
+                            type="text"
+                            value={settingsFieldText(key)}
+                            placeholder="Connection default"
+                            disabled={isSubmitting || isGenerating}
+                            onChange={(event) => patchSettings(key, event.currentTarget.value)}
+                          />
+                        )}
+                      </label>
+                    ))}
+
+                    {([
+                      ['width', 'Width', 64, 4096],
+                      ['height', 'Height', 64, 4096],
+                      ['steps', 'Steps', 1, 200],
+                      ['cfg', 'CFG', 0, 100],
+                    ] as const).map(([key, label, min, max]) => (
+                      <label key={key} className="image-generation-settings-field">
+                        <span>{label}</span>
+                        <input
+                          type="number"
+                          min={min}
+                          max={max}
+                          step={key === 'cfg' ? 0.1 : 1}
+                          value={settingsFieldNumber(key)}
+                          placeholder={key === 'width' || key === 'height' ? '' : 'Connection default'}
+                          disabled={isSubmitting || isGenerating}
+                          onChange={(event) => {
+                            const raw = event.currentTarget.value;
+                            patchSettings(key, raw === '' ? undefined : Number(raw));
+                          }}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <div className="image-generation-lora-list">
+                    <div className="image-generation-settings-field">
+                      <span>LoRAs</span>
+                    </div>
+                    {settingsLoraSlots.map((slot, index) => (
+                      <div key={index} className="image-generation-lora-row">
+                        {availableComfyModels?.loras?.length ? (
+                          <select
+                            value={slot.name}
+                            disabled={isSubmitting || isGenerating}
+                            aria-label={`LoRA ${index + 1} name`}
+                            onChange={(event) => patchLoraSlots(settingsLoraSlots.map((entry, position) =>
+                              position === index ? { ...entry, name: event.currentTarget.value } : entry))}
+                          >
+                            {/* The placeholder slot is substituted with the Storybook
+                                character's LoRA at generation time. */}
+                            <option value={comfyCharacterLoraName}>{comfyCharacterLoraName}</option>
+                            <option value="None">None</option>
+                            {availableComfyModels.loras.map((name) => (
+                              <option key={name} value={name}>{name}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            value={slot.name}
+                            placeholder="LoRA file name"
+                            disabled={isSubmitting || isGenerating}
+                            aria-label={`LoRA ${index + 1} name`}
+                            onChange={(event) => patchLoraSlots(settingsLoraSlots.map((entry, position) =>
+                              position === index ? { ...entry, name: event.currentTarget.value } : entry))}
+                          />
+                        )}
+                        <input
+                          type="number"
+                          className="image-generation-lora-strength"
+                          min={-10}
+                          max={10}
+                          step={0.05}
+                          value={slot.strength}
+                          disabled={isSubmitting || isGenerating}
+                          aria-label={`LoRA ${index + 1} strength`}
+                          onChange={(event) => patchLoraSlots(settingsLoraSlots.map((entry, position) =>
+                            position === index ? { ...entry, strength: Number(event.currentTarget.value) } : entry))}
+                        />
+                        <button
+                          type="button"
+                          className="image-generation-lora-remove"
+                          disabled={isSubmitting || isGenerating}
+                          aria-label={`Remove LoRA ${index + 1}`}
+                          onClick={() => patchLoraSlots(settingsLoraSlots.filter((_, position) => position !== index))}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      className="image-generation-lora-add"
+                      disabled={isSubmitting || isGenerating}
+                      onClick={() => patchLoraSlots([...settingsLoraSlots, { name: 'None', strength: 1 }])}
+                    >
+                      Add LoRA
+                    </button>
+                  </div>
+                  {!availableComfyModels?.checkpoints?.length && (
+                    <p className="image-generation-settings-hint">
+                      No ComfyUI lists loaded. Open Providers and press Check Models to turn these into dropdowns.
+                    </p>
+                  )}
+                </div>
                 <textarea
                   className="image-generation-settings-json"
                   value={settingsText}
@@ -771,6 +1019,7 @@ export function ImageGenerationAssistantDialog({
                   spellCheck={false}
                   disabled={isSubmitting || isGenerating}
                 />
+                </>
               )}
               {settingsError && <p className="image-generation-error" role="alert">{settingsError}</p>}
               {generationError && <p className="image-generation-error" role="alert">{generationError}</p>}
