@@ -35,7 +35,7 @@ export function useUiScaling(
   uiScale: number,
   setUiScale: Dispatch<SetStateAction<number>>,
 ) {
-  const isWebMode = typeof window !== 'undefined' && Boolean((window as any).__RPGRAPH_WEB_MODE__ || !window.rpgraph?.isDesktopApp);
+  const isWebMode = typeof window !== 'undefined' && Boolean(window.__RPGRAPH_WEB_MODE__ || !window.rpgraph?.isDesktopApp);
   const [detectedDisplayScale, setDetectedDisplayScale] = useState(() =>
     isWebMode ? 1 : measuredDisplayScale(1),
   );

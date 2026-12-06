@@ -622,7 +622,9 @@ const MessageRow = memo(function MessageRow(props: MessageRowProps) {
       ? ''
       : message.embeddedPhoneTextAfter;
   })();
-  const sceneHeader = useMemo(() => {
+  // Plain computation, not useMemo: a skipped message returns early above, so a
+  // hook here would run in a different order between renders.
+  const sceneHeader = (() => {
     if (message.role !== 'output') return null;
     const textToCheck = compositeTextBefore !== undefined
       ? stripRecognizedSpeakerLabels(compositeTextBefore, speakerNames)
@@ -630,7 +632,7 @@ const MessageRow = memo(function MessageRow(props: MessageRowProps) {
     if (!textToCheck) return null;
     const result = extractSceneHeader(textToCheck);
     return result.header ? result : null;
-  }, [message.role, compositeTextBefore, visibleText, speakerNames]);
+  })();
   const isEditingMessage = editingMessageId === message.id;
   const canEditMessage = message.id === editableUserMessageId && !isRunning;
   const effectiveMessageRpDateTime = messageEffectiveRpDateTime(message, phoneMessagesById);

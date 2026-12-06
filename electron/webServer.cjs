@@ -202,14 +202,14 @@ function createWebServer({ registeredIpcHandlers, userDataDir, distDir }) {
       for (const entry of sseClients) {
         try {
           entry.res.end();
-        } catch {}
+        } catch { /* the client may already be gone */ }
       }
       sseClients.clear();
 
       for (const socket of sockets) {
         try {
           socket.destroy();
-        } catch {}
+        } catch { /* the socket may already be closed */ }
       }
       sockets.clear();
 
@@ -489,7 +489,7 @@ function createWebServer({ registeredIpcHandlers, userDataDir, distDir }) {
                 });
                 res.end(html);
                 return;
-              } catch {}
+              } catch { /* fall through to the 404 below */ }
             }
 
             res.writeHead(404, { 'Content-Type': 'text/plain' });
@@ -503,7 +503,7 @@ function createWebServer({ registeredIpcHandlers, userDataDir, distDir }) {
           }
           try {
             res.end('Internal server error');
-          } catch {}
+          } catch { /* the response is already broken */ }
         }
       });
 

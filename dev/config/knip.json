@@ -5,6 +5,7 @@
     "index.html",
     "electron/preload.cjs",
     "src/**/*.test.ts",
+    "src/**/*.test.tsx",
     "electron/**/*.test.ts",
     "dev/test/e2e/**/*.spec.ts",
     "dev/test/e2e/**/*.ts",

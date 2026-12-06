@@ -9,6 +9,6 @@ export default defineConfig({
   test: {
     environment: 'node',
     coverage: { provider: 'v8' },
-    include: ['src/**/*.test.ts', 'electron/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'electron/**/*.test.ts'],
   },
 });
