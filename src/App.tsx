@@ -1069,6 +1069,9 @@ function App() {
   const [inventoryInitialTab, setInventoryInitialTab] = useState<'inventory' | 'wallet'>('inventory');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [mobileDockMoreOpen, setMobileDockMoreOpen] = useState(false);
+  // The desktop "Play as" dropdown lives in a header big screen mode hides, so on
+  // a phone this sheet is the only place a character can be chosen.
+  const [mobileCharacterPickerOpen, setMobileCharacterPickerOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(() => {
     if (typeof window === 'undefined') return false;
     if (typeof window.matchMedia === 'function') return window.matchMedia('(max-width: 900px)').matches;
@@ -8013,9 +8016,12 @@ function App() {
                 />
                 <div className="mobile-dock-more-sheet" role="menu" aria-label="More actions">
                   <div className="mobile-dock-more-header">
-                    <span
+                    <button
+                      type="button"
                       className="mobile-dock-more-player"
-                      title={`Playing as ${bigScreenPlayerName}`}
+                      aria-expanded={mobileCharacterPickerOpen}
+                      aria-label={`Playing as ${bigScreenPlayerName}. Choose another character.`}
+                      onClick={() => setMobileCharacterPickerOpen((open) => !open)}
                     >
                       <CharacterAvatar
                         className="mobile-dock-more-avatar"
@@ -8028,9 +8034,16 @@ function App() {
                       />
                       <span className="mobile-dock-more-player-text">
                         <strong>{bigScreenPlayerName}</strong>
-                        <small>Turn {currentSessionTurn?.number ?? 0}</small>
+                        <small>
+                          {mobileCharacterPickerOpen
+                            ? 'Choose a character'
+                            : `Turn ${currentSessionTurn?.number ?? 0}`}
+                        </small>
                       </span>
-                    </span>
+                      <span className="mobile-dock-more-player-caret" aria-hidden="true">
+                        {mobileCharacterPickerOpen ? '▴' : '▾'}
+                      </span>
+                    </button>
                     <button
                       type="button"
                       className="mobile-dock-more-close"
@@ -8040,6 +8053,33 @@ function App() {
                       ×
                     </button>
                   </div>
+                  {mobileCharacterPickerOpen ? (
+                  <div className="mobile-dock-more-characters" role="menu" aria-label="Play as">
+                    {[{ id: narratorCharacterId, name: narratorSpeakerName }, ...playerCharacters].map((character) => {
+                      const color = character.id === narratorCharacterId
+                        ? undefined
+                        : characterColors.get(character.name);
+                      const active = character.id === narratorCharacterId
+                        ? narratorSelected
+                        : !narratorSelected && selectedCharacter?.id === character.id;
+                      return (
+                        <button
+                          key={character.id}
+                          type="button"
+                          role="menuitem"
+                          className={`mobile-dock-more-item${active ? ' active' : ''}`}
+                          aria-pressed={active}
+                          onClick={() => {
+                            setMobileDockMoreOpen(false);
+                            selectChatCharacter(character.id);
+                          }}
+                        >
+                          <CharacterName color={color}>{character.name}</CharacterName>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  ) : (
                   <div className="mobile-dock-more-grid">
                     {eventManagerAvailable && (
                       <button
@@ -8132,6 +8172,7 @@ function App() {
                       <span>Switch Player</span>
                     </button>
                   </div>
+                  )}
                 </div>
               </>
             )}
@@ -8206,7 +8247,11 @@ function App() {
                 aria-haspopup="menu"
                 aria-expanded={mobileDockMoreOpen}
                 title="More actions (Events, Inventory, Wallet, Undo, Regenerate, Switch Player)"
-                onClick={() => setMobileDockMoreOpen((open) => !open)}
+                onClick={() => {
+                  // The sheet always opens on the actions, never on a stale picker.
+                  setMobileCharacterPickerOpen(false);
+                  setMobileDockMoreOpen((open) => !open);
+                }}
               >
                 <svg className="big-screen-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <circle cx="5" cy="12" r="2.2" />
