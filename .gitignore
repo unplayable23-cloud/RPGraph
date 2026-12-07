@@ -62,3 +62,6 @@ __pycache__/
 ui-audit/
 test-mobile-screenshots/
 .audit-tmp/
+
+ios/
+assets/

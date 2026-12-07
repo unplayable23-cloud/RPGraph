@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
-import { supportsComfyImageReferences, prepareComfyImageReferences, uploadComfyImageReference } from './comfyImageReferences.cjs';
+import { prepareComfyImageReferences, supportsComfyImageReferences } from '../shared/comfyWorkflow.cjs';
+import { uploadComfyImageReference } from './comfyImageReferences.cjs';
 
 const template = JSON.parse(readFileSync(new URL('../comfy-workflows/api-workflows-with-variables/image/Qwen-Image-2.1+Edit.json', import.meta.url), 'utf8'));
 const reference = 'data:image/png;base64,cG5n';

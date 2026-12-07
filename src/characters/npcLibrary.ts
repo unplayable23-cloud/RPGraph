@@ -1,3 +1,4 @@
+import type { NpcSourceIndexFile } from '../../shared/npcSourceSelection.cjs';
 import type { Character } from './character';
 import { validateCharacterContainer } from './character';
 import type { CharacterRegistryEntry } from './registry';
@@ -66,6 +67,8 @@ export type NpcLibrarySnapshot = {
   protectedSources?: number;
   /** The active Storybook files this snapshot's source selection excluded. */
   activeStorybookFileNames?: string[];
+  /** Every scanned Storybook and RP Save with the sources it could provide. */
+  previewIndex?: NpcSourceIndexFile[];
   browserLimited?: boolean;
 };
 

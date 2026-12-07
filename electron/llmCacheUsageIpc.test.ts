@@ -7,7 +7,7 @@ import { createTextStreamBatch } from './streamBatch.cjs';
 const require = createRequire(import.meta.url);
 const { LmStudioSseParser, lmStudioResponseText } = require('./lmStudioChat.cjs');
 const { chat: lmStudioAdapterChat } = require('./providers/lmStudioAdapter.cjs');
-const { veniceChatBody, veniceResponseText } = require('./veniceApi.cjs');
+const { veniceChatBody, veniceResponseText } = require('../shared/veniceApi.cjs');
 const { reasoningTextFromChatMessage } = require('./reasoningStream.cjs');
 
 type Stats = { inputTokens?: number; cachedInputTokens?: number; outputTokens?: number; totalTokens?: number };

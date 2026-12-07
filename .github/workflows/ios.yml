@@ -1,0 +1,71 @@
+# Builds an unsigned RPGraph .ipa for sideloading (Sideloadly, AltStore, a dev cert).
+# Manual only: macOS runners bill at 10x on private repos.
+name: iOS IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      # Skips the Electron binary download, which this build does not use.
+      - run: npm ci --ignore-scripts
+
+      - run: npm run build
+
+      # The app writes this out on first launch; without it there is no workflow
+      # to open, since nothing is restored from a desktop install.
+      - name: Bundle the default workflow
+        run: |
+          mkdir -p dist/default-content
+          cp resources/default-content/default_normal_v43.json dist/default-content/
+
+      # The ComfyUI connection reads these by path; without them the app can
+      # offer no workflow to run.
+      - name: Bundle the ComfyUI workflows
+        run: cp -R comfy-workflows dist/
+
+      - name: Generate the Xcode project
+        run: npx cap add ios
+
+      # Upscaled from the web icon so the build does not ship Capacitor's
+      # placeholder. Non-fatal: a failure here must not lose the ipa.
+      - name: Generate the app icon and launch screen
+        continue-on-error: true
+        run: |
+          mkdir -p assets
+          sips -z 1024 1024 public/icon-512.png --out assets/logo.png
+          npx @capacitor/assets generate --ios --iosProject ios/App --splashBackgroundColor '#0c1320' --splashBackgroundColorDark '#0c1320'
+
+      - name: Build unsigned
+        run: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            ENABLE_BITCODE=NO
+
+      - name: Package the ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry RPGraph-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RPGraph-unsigned-ipa
+          path: RPGraph-unsigned.ipa
+          retention-days: 14

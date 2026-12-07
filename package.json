@@ -50,12 +50,19 @@
     "perf:summary": "node scripts/ui-performance-summary.mjs"
   },
   "dependencies": {
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.2",
+    "@noble/ciphers": "^2.4.0",
+    "@noble/hashes": "^2.5.0",
     "@toon-format/toon": "^4.1.1",
     "@xyflow/react": "^12.11.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.1.0",
+    "@capacitor/ios": "^9.1.0",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.61.1",
     "@types/node": "^24.13.2",

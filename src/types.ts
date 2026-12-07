@@ -132,60 +132,15 @@ export type ProviderConnectionHealth = {
   checkedAt?: number;
 };
 
-export type LmStudioModelInfo = {
-  reasoning?: ReasoningCapabilities;
-  id: string;
-  name: string;
-  type?: string;
-  architecture?: string;
-  vision: boolean;
-  trainedForToolUse: boolean;
-};
-
-export type OllamaModelInfo = {
-  reasoning?: ReasoningCapabilities;
-  thinkingSupported?: boolean;
-  id: string;
-  name: string;
-  vision: boolean;
-  trainedForToolUse: boolean;
-};
-
-type LlamaCppModelStatus = 'unloaded' | 'loading' | 'loaded' | 'sleeping' | 'failed' | 'unknown';
-
-export type LlamaCppModelInfo = {
-  id: string;
-  name: string;
-  text: boolean;
-  vision: boolean;
-  status: LlamaCppModelStatus;
-};
-
-export type OpenRouterModelInfo = {
-  reasoning?: ReasoningCapabilities;
-  id: string;
-  name: string;
-  vision: boolean;
-  text?: boolean;
-  image?: boolean;
-  voice?: boolean;
-  inputModalities: string[];
-  outputModalities: string[];
-  supportedVoices: string[];
-  supportedParameters: string[];
-  contextLength?: number;
-  pricing?: unknown;
-};
-
-export type GeminiModelInfo = OpenRouterModelInfo & {
-  supportedGenerationMethods: string[];
-};
-
-export type CompositeModelInfo = OpenRouterModelInfo;
-
-export type VeniceModelInfo = OpenRouterModelInfo & {
-  type?: string;
-};
+export type {
+  CompositeModelInfo,
+  GeminiModelInfo,
+  LlamaCppModelInfo,
+  LmStudioModelInfo,
+  OllamaModelInfo,
+  OpenRouterModelInfo,
+  VeniceModelInfo,
+} from '../shared/providerModels.cjs';
 
 export type ComfyLoraSlot = {
   name: string;

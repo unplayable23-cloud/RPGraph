@@ -1,0 +1,9 @@
+{
+  "appId": "com.unplayable23.rpgraph",
+  "appName": "RPGraph",
+  "webDir": "dist",
+  "ios": {
+    "contentInset": "always",
+    "limitsNavigationsToAppBoundDomains": false
+  }
+}

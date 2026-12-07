@@ -14,5 +14,5 @@
     "checkJs": false,
     "noEmit": true
   },
-  "include": ["electron/**/*.test.ts"]
+  "include": ["electron/**/*.test.ts", "shared/**/*.test.ts"]
 }
