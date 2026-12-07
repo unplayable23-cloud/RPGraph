@@ -47,8 +47,17 @@ jobs:
 
       - name: Build unsigned
         run: |
+          # Capacitor 9 wires its dependencies through Swift Package Manager, so
+          # there is only an .xcodeproj. A workspace appears only if some plugin
+          # brings CocoaPods back, and then it is the one that must be built.
+          if [ -d ios/App/App.xcworkspace ]; then
+            container=(-workspace ios/App/App.xcworkspace)
+          else
+            container=(-project ios/App/App.xcodeproj)
+          fi
+          echo "Building with ${container[*]}"
           xcodebuild \
-            -workspace ios/App/App.xcworkspace \
+            "${container[@]}" \
             -scheme App \
             -configuration Release \
             -sdk iphoneos \
