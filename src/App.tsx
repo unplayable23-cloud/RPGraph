@@ -7340,7 +7340,9 @@ function App() {
         </ErrorBoundary>
 
         {bigScreenMode && <div className="big-screen-backdrop" aria-hidden="true" />}
-        {(isChatPanelOpen || bigScreenMode) && !isResizing && (
+        {/* Opening it means bumping the window edge with a pointer, which a touch
+            screen never reports, so on a phone its hint could never be cleared. */}
+        {(isChatPanelOpen || bigScreenMode) && !isResizing && !isMobile && (
           <EdgeCharacterPicker
             characters={playerCharacters}
             settingsLoadComplete={settingsLoadComplete}
