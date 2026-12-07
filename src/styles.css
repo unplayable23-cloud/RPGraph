@@ -30086,6 +30086,20 @@ body:has(.dialog-backdrop.text-effect-preview) .dialog-backdrop {
     padding-left: 0 !important;
     padding-top: 16px !important;
   }
+
+  /* Alone in the single column this is the only item in its grid row, and the
+     desktop min-height:0 then sizes that row to zero, so the preset tabs, the
+     form and the actions spill out and paint over the provider list. */
+  .connection-dialog-left {
+    min-height: auto !important;
+  }
+
+  /* One scroll region on a phone: the form's own 580px box left the provider
+     list reachable only through a sliver of outer scroll. */
+  .connection-dialog-left .connection-form {
+    max-height: none !important;
+    overflow-y: visible !important;
+  }
 }
 
 @media (max-width: 440px) {
@@ -34345,9 +34359,26 @@ body:has(.dialog-backdrop.text-effect-preview) .dialog-backdrop {
   }
 
   .mobile-dock-more-avatar {
+    display: grid !important;
+    place-items: center !important;
     width: 36px !important;
     height: 36px !important;
     flex: none !important;
+    overflow: hidden !important;
+    border: 2px solid !important;
+    border-radius: 50% !important;
+    color: #c3cee0 !important;
+    background: #0a0f17 !important;
+    font-size: 15px !important;
+    font-weight: 750 !important;
+    line-height: 1 !important;
+  }
+
+  /* Without this the portrait renders at its natural size and covers the sheet. */
+  .mobile-dock-more-avatar img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
   }
 
   .mobile-dock-more-player-text {
