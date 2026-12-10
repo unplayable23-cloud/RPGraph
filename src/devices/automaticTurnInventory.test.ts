@@ -10,6 +10,8 @@ import {
   applyDeviceTransition,
   emptyCharacterDevices,
   getWalletCashTotal,
+  normalizeDevicesByCharacter,
+  revertTurnInventoryForAll,
 } from './deviceInventory';
 
 describe('automatic turn inventory extraction', () => {
@@ -265,5 +267,93 @@ describe('turn processing: when the model is trusted and when it is not', () => 
     );
 
     expect(result.items.map((item) => item.name)).toContain('Envelope');
+  });
+});
+
+describe('inventory fixes: drop, matching, stacking, regenerate', () => {
+  function llmReturning(text: string) {
+    return { complete: async () => ({ text }) } as unknown as NodeLlmApi;
+  }
+  const run = (dev: ReturnType<typeof emptyCharacterDevices>, turnId: string, events: string) =>
+    processTurnForInventory({
+      turnId,
+      outputText: 'story',
+      characterId: 'ren',
+      characterName: 'Ren',
+      currentDev: dev,
+      nodeLlm: llmReturning(`{"events":${events}}`),
+      connectionId: 'c',
+    });
+
+  it('drops an item where the character is instead of deleting it', () => {
+    let dev = emptyCharacterDevices();
+    dev = applyDeviceTransition(dev, { type: 'add-place', name: 'Cafe' }).state;
+    dev = applyDeviceTransition(dev, { type: 'set-whereabouts', placeId: dev.places[0].id, label: '' }).state;
+    dev = applyDeviceTransition(dev, { type: 'add-item', name: 'Umbrella', kind: 'other' }).state;
+    const after = validateAndApplyTurnEvents(dev, 't', [{ type: 'drop-item', name: 'Umbrella' }]);
+    expect(after.items).toHaveLength(1);
+    expect(after.items[0].location).toEqual({ type: 'place', placeId: dev.places[0].id });
+  });
+
+  it('prefers the exact name over a partial match', () => {
+    let dev = emptyCharacterDevices();
+    dev = applyDeviceTransition(dev, { type: 'add-item', name: 'Keycard', kind: 'tool' }).state;
+    dev = applyDeviceTransition(dev, { type: 'add-item', name: 'Key', kind: 'tool' }).state;
+    const after = validateAndApplyTurnEvents(dev, 't', [{ type: 'consume-item', name: 'key' }]);
+    expect(after.items.map((item) => item.name)).toEqual(['Keycard']);
+  });
+
+  it('stacks a repeat pickup through a logged, undoable transition without relabelling older log entries', () => {
+    let dev = emptyCharacterDevices();
+    dev = applyDeviceTransition(dev, { type: 'add-item', name: 'Coin', kind: 'other' }).state;
+    const before = dev.log[dev.log.length - 1];
+    const after = validateAndApplyTurnEvents(dev, 't', [{ type: 'acquire-item', name: 'coin', source: 'llm', confidence: 'high' }]);
+    expect(after.items).toHaveLength(1);
+    expect(after.items[0].quantity).toBe(2);
+    expect(after.log[after.log.length - 2]).toEqual(before);
+    expect(after.log[after.log.length - 1].source).toBe('llm');
+    expect(applyDeviceTransition(after, { type: 'undo-last-transition' }).state.items[0].quantity).toBe(1);
+  });
+
+  it('handles remove-card and set-whereabouts', () => {
+    let dev = emptyCharacterDevices();
+    dev = applyDeviceTransition(dev, { type: 'add-wallet-card', card: { name: 'Gym Pass', kind: 'membership' } }).state;
+    dev = applyDeviceTransition(dev, { type: 'add-place', name: 'Office' }).state;
+    const after = validateAndApplyTurnEvents(dev, 't', [
+      { type: 'remove-card', cardName: 'gym pass' },
+      { type: 'set-whereabouts', whereabouts: 'office' },
+    ]);
+    expect(after.wallet.cards).toHaveLength(0);
+    expect(after.whereabouts.placeId).toBe(dev.places[0].id);
+  });
+
+  it('replaces the old reply’s changes when a turn is regenerated', async () => {
+    const first = await run(emptyCharacterDevices(), 'turn-9', '[{"type":"acquire-item","name":"Envelope"}]');
+    expect(first.items.map((item) => item.name)).toEqual(['Envelope']);
+    const second = await run(first, 'turn-9', '[{"type":"acquire-item","name":"Ticket"}]');
+    expect(second.items.map((item) => item.name)).toEqual(['Ticket']);
+  });
+
+  it('rolls a turn back for every character when the turn is undone', async () => {
+    const dev = await run(emptyCharacterDevices(), 'turn-3', '[{"type":"receive-cash","amount":20,"currency":"USD"}]');
+    // Round-trip through the save format: the rollback point must survive save and load.
+    const reverted = revertTurnInventoryForAll(normalizeDevicesByCharacter(JSON.parse(JSON.stringify({ ren: dev }))), 'turn-3');
+    expect(getWalletCashTotal(reverted.ren.wallet, 'USD')).toBe(0);
+    expect(reverted.ren.appliedTurnIds).not.toContain('turn-3');
+  });
+
+  it('applies to the latest state so a manual edit made during extraction is kept', async () => {
+    const manual = applyDeviceTransition(emptyCharacterDevices(), { type: 'add-item', name: 'Map', kind: 'document' }).state;
+    const result = await processTurnForInventory({
+      turnId: 'turn-4',
+      outputText: 'story',
+      characterId: 'ren',
+      characterName: 'Ren',
+      currentDev: emptyCharacterDevices(),
+      getCurrentDev: () => manual,
+      nodeLlm: llmReturning('{"events":[{"type":"acquire-item","name":"Torch"}]}'),
+      connectionId: 'c',
+    });
+    expect(result.items.map((item) => item.name)).toEqual(['Map', 'Torch']);
   });
 });

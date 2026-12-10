@@ -10,6 +10,7 @@
 //   strictly separate from the digital Banking phone app and digital balances.
 // - Nightshift OS is closed by default and requires an explicit, validated
 //   grant before any Nightshift content is shown. There is no implicit access.
+import { formatLaptopAppsForPrompt, stripLaptopTurn } from './laptopData';
 
 export type DeviceKind = 'phone' | 'laptop';
 
@@ -48,13 +49,13 @@ export type ItemKind =
   | 'consumable'
   | 'other';
 
-type ItemLocation =
+export type ItemLocation =
   | { type: 'carried' }
   | { type: 'container'; containerId: string }
   | { type: 'place'; placeId: string }
   | { type: 'lost' };
 
-interface InventoryItem {
+export interface InventoryItem {
   id: string;
   name: string;
   kind: ItemKind;
@@ -174,9 +175,30 @@ export interface CharacterDevices {
   appliedTurnIds?: string[];
   /** Bounded stack of prior snapshots for one-click inventory undo (P2-8). */
   undoStack?: CharacterDevicesSnapshot[];
+  /** State before each automatic turn update, so undoing or regenerating that turn can roll it back. */
+  turnHistory?: TurnInventoryCheckpoint[];
+}
+
+interface TurnInventoryCheckpoint {
+  turnId: string;
+  before: CharacterDevicesSnapshot;
+  /** undoStack length when the turn started; later undo entries belong to the turn. */
+  undoDepth: number;
 }
 
 export type DevicesByCharacter = Record<string, CharacterDevices>;
+
+function snapshotOf(dev: CharacterDevices): CharacterDevicesSnapshot {
+  return {
+    devices: dev.devices,
+    wallet: dev.wallet,
+    items: dev.items,
+    containers: dev.containers,
+    places: dev.places,
+    whereabouts: dev.whereabouts,
+    nightshift: dev.nightshift,
+  };
+}
 
 function newDeviceId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.floor(Math.random() * 0xffffff).toString(36)}`;
@@ -460,19 +482,24 @@ export function normalizeCharacterDevices(raw: unknown): CharacterDevices {
     }
   }
 
+  const normalizeSnapshot = (snap: Record<string, unknown>) =>
+    snapshotOf(normalizeCharacterDevices({ ...snap, undoStack: undefined, turnHistory: undefined }));
+
   const undoStack: CharacterDevicesSnapshot[] = [];
   if (Array.isArray(raw.undoStack)) {
     for (const snap of raw.undoStack.slice(-15)) {
-      if (isRecord(snap)) {
-        const normSnap = normalizeCharacterDevices({ ...snap, undoStack: undefined });
-        undoStack.push({
-          devices: normSnap.devices,
-          wallet: normSnap.wallet,
-          items: normSnap.items,
-          containers: normSnap.containers,
-          places: normSnap.places,
-          whereabouts: normSnap.whereabouts,
-          nightshift: normSnap.nightshift,
+      if (isRecord(snap)) undoStack.push(normalizeSnapshot(snap));
+    }
+  }
+
+  const turnHistory: TurnInventoryCheckpoint[] = [];
+  if (Array.isArray(raw.turnHistory)) {
+    for (const entry of raw.turnHistory.slice(-turnHistoryLimit)) {
+      if (isRecord(entry) && typeof entry.turnId === 'string' && isRecord(entry.before)) {
+        turnHistory.push({
+          turnId: entry.turnId,
+          before: normalizeSnapshot(entry.before),
+          undoDepth: typeof entry.undoDepth === 'number' ? Math.max(0, Math.floor(entry.undoDepth)) : 0,
         });
       }
     }
@@ -491,7 +518,54 @@ export function normalizeCharacterDevices(raw: unknown): CharacterDevices {
     log: log.slice(-100),
     appliedTurnIds: appliedTurnIds.slice(-200),
     ...(undoStack.length > 0 ? { undoStack } : {}),
+    ...(turnHistory.length > 0 ? { turnHistory } : {}),
   };
+}
+
+const turnHistoryLimit = 20;
+
+/** Remember the state before an automatic turn update so the turn can be rolled back later. */
+export function beginTurnInventory(dev: CharacterDevices, turnId: string): CharacterDevices {
+  const checkpoint: TurnInventoryCheckpoint = { turnId, before: snapshotOf(dev), undoDepth: dev.undoStack?.length ?? 0 };
+  const turnHistory = [...(dev.turnHistory ?? []).filter((entry) => entry.turnId !== turnId), checkpoint].slice(-turnHistoryLimit);
+  return { ...dev, turnHistory };
+}
+
+/**
+ * Undo everything a turn's automatic update did (and any turn recorded after it),
+ * and forget the turn id so a regenerated reply is extracted again.
+ */
+export function revertTurnInventory(dev: CharacterDevices, turnId: string): CharacterDevices {
+  const history = dev.turnHistory ?? [];
+  const index = history.findIndex((entry) => entry.turnId === turnId);
+  const appliedTurnIds = (dev.appliedTurnIds ?? []).filter((id) => id !== turnId);
+  const laptopApps = stripLaptopTurn(dev.laptopApps, turnId);
+  if (index < 0) return { ...dev, appliedTurnIds, laptopApps };
+  const { before, undoDepth } = history[index];
+  const reverted: CharacterDevices = {
+    ...dev,
+    ...before,
+    appliedTurnIds,
+    laptopApps,
+    undoStack: (dev.undoStack ?? []).slice(0, undoDepth),
+    turnHistory: history.slice(0, index),
+  };
+  return logEvent(reverted, 'turn-revert', 'Rolled back the inventory changes of an undone or regenerated turn.', {
+    source: 'manual',
+    confidence: 'high',
+  });
+}
+
+/** Roll back one turn for every character it touched. */
+export function revertTurnInventoryForAll(all: DevicesByCharacter, turnId: string): DevicesByCharacter {
+  let changed = false;
+  const next: DevicesByCharacter = {};
+  for (const [id, dev] of Object.entries(all)) {
+    const touched = dev.turnHistory?.some((entry) => entry.turnId === turnId) || dev.appliedTurnIds?.includes(turnId);
+    next[id] = touched ? revertTurnInventory(dev, turnId) : dev;
+    changed ||= !!touched;
+  }
+  return changed ? next : all;
 }
 
 export function normalizeDevicesByCharacter(raw: unknown): DevicesByCharacter {
@@ -579,6 +653,21 @@ export function getWalletCashTotal(wallet: PhysicalWallet, currency = 'USD'): nu
   return entry ? entry.amount : 0;
 }
 
+/** "$42.00", "IDR 125,000", or "12 XYZ" for codes Intl does not know. */
+export function formatCash(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount);
+  } catch {
+    return `${amount.toLocaleString()} ${currency}`;
+  }
+}
+
+/** Every non-zero currency in the wallet, e.g. "$42.00 · IDR 125,000"; "no cash" when empty. */
+export function walletCashSummary(wallet: PhysicalWallet): string {
+  const held = wallet.cash.filter((entry) => entry.amount > 0);
+  return held.length > 0 ? held.map((entry) => formatCash(entry.amount, entry.currency)).join(' · ') : 'no cash';
+}
+
 /** Verify if physical wallet has at least `amount` in `currency`. */
 export function hasSufficientCash(wallet: PhysicalWallet, currency: string, amount: number): boolean {
   if (amount <= 0) return true;
@@ -603,9 +692,11 @@ export type DeviceTransition =
   | { type: 'add-place'; name: string }
   | { type: 'remove-place'; placeId: string }
   | { type: 'add-item'; name: string; kind: ItemKind; notes?: string; tags?: string[]; quantity?: number }
+  | { type: 'update-item'; itemId: string; name?: string; kind?: ItemKind; quantity?: number; notes?: string }
   | { type: 'remove-item'; itemId: string }
   | { type: 'consume-item'; itemId: string; quantity?: number }
   | { type: 'move-item'; itemId: string; location: ItemLocation }
+  | { type: 'drop-item'; itemId: string }
   | { type: 'set-device-ownership'; device: DeviceKind; ownership: DeviceOwnership }
   | { type: 'set-device-possession'; device: DeviceKind; possession: DevicePossession; containerId?: string | null; placeId?: string | null }
   | { type: 'set-device-power'; device: DeviceKind; power: DevicePower }
@@ -662,17 +753,7 @@ export function applyDeviceTransition(state: CharacterDevices, action: DeviceTra
     }
     const prev = stack[stack.length - 1];
     const nextUndoStack = stack.slice(0, -1);
-    const restored: CharacterDevices = {
-      ...state,
-      devices: prev.devices,
-      wallet: prev.wallet,
-      items: prev.items,
-      containers: prev.containers,
-      places: prev.places,
-      whereabouts: prev.whereabouts,
-      nightshift: prev.nightshift,
-      undoStack: nextUndoStack,
-    };
+    const restored: CharacterDevices = { ...state, ...prev, undoStack: nextUndoStack };
     return {
       state: logEvent(restored, 'undo', 'Reverted last inventory/device state change.', {
         source: 'manual',
@@ -689,16 +770,7 @@ export function applyDeviceTransition(state: CharacterDevices, action: DeviceTra
     action.type !== 'set-laptop-app' &&
     action.type !== 'record-turn-id'
   ) {
-    const snapshot: CharacterDevicesSnapshot = {
-      devices: state.devices,
-      wallet: state.wallet,
-      items: state.items,
-      containers: state.containers,
-      places: state.places,
-      whereabouts: state.whereabouts,
-      nightshift: state.nightshift,
-    };
-    const undoStack = [...(state.undoStack ?? []), snapshot].slice(-15);
+    const undoStack = [...(state.undoStack ?? []), snapshotOf(state)].slice(-15);
     return { state: { ...res.state, undoStack }, error: null };
   }
   return res;
@@ -774,6 +846,16 @@ function applyDeviceTransitionCore(state: CharacterDevices, action: Exclude<Devi
       const name = action.name.trim();
       if (!name) return fail('Item name is required.');
       const quantity = typeof action.quantity === 'number' && action.quantity > 0 ? Math.floor(action.quantity) : 1;
+      // Picking up more of something already carried stacks it instead of listing it twice.
+      const same = state.items.find((entry) => entry.location.type === 'carried' && entry.name.toLowerCase() === name.toLowerCase());
+      if (same) {
+        const total = (same.quantity ?? 1) + quantity;
+        const next: CharacterDevices = {
+          ...state,
+          items: state.items.map((entry) => (entry.id === same.id ? { ...entry, quantity: total } : entry)),
+        };
+        return { state: logEvent(next, 'item-add', `Picked up ${quantity} more “${same.name}” (now ×${total}).`), error: null };
+      }
       const item: InventoryItem = {
         id: newDeviceId('item'),
         name,
@@ -786,11 +868,45 @@ function applyDeviceTransitionCore(state: CharacterDevices, action: Exclude<Devi
       const next: CharacterDevices = { ...state, items: [...state.items, item] };
       return { state: logEvent(next, 'item-add', `Picked up “${name}”${quantity > 1 ? ` (×${quantity})` : ''}.`), error: null };
     }
+    case 'update-item': {
+      const item = state.items.find((entry) => entry.id === action.itemId);
+      if (!item) return fail('Unknown item.');
+      const name = action.name === undefined ? item.name : action.name.trim();
+      if (!name) return fail('Item name is required.');
+      const quantity =
+        action.quantity === undefined ? (item.quantity ?? 1) : Math.floor(action.quantity);
+      if (!(quantity >= 1)) return fail('Quantity must be at least 1.');
+      const updated: InventoryItem = {
+        ...item,
+        name,
+        kind: action.kind ?? item.kind,
+        quantity,
+        notes: action.notes === undefined ? item.notes : action.notes.trim(),
+      };
+      const next: CharacterDevices = {
+        ...state,
+        items: state.items.map((entry) => (entry.id === item.id ? updated : entry)),
+      };
+      return { state: logEvent(next, 'item-edit', `Edited “${name}”${quantity > 1 ? ` (×${quantity})` : ''}.`), error: null };
+    }
+    case 'drop-item': {
+      // Dropped items stay where the character is; without a known place they are left behind somewhere.
+      const item = state.items.find((entry) => entry.id === action.itemId);
+      if (!item) return fail('Unknown item.');
+      const here = state.whereabouts.placeId;
+      const location: ItemLocation = here ? { type: 'place', placeId: here } : { type: 'lost' };
+      const next: CharacterDevices = {
+        ...state,
+        items: state.items.map((entry) => (entry.id === item.id ? { ...entry, location } : entry)),
+      };
+      const where = here ? `at ${placeName(state, here)}` : 'behind (location not tracked)';
+      return { state: logEvent(next, 'item-drop', `Dropped “${item.name}” ${where}.`), error: null };
+    }
     case 'remove-item': {
       const item = state.items.find((entry) => entry.id === action.itemId);
       if (!item) return fail('Unknown item.');
       const next: CharacterDevices = { ...state, items: state.items.filter((entry) => entry.id !== item.id) };
-      return { state: logEvent(next, 'item-remove', `Removed “${item.name}” from inventory.`), error: null };
+      return { state: logEvent(next, 'item-remove', `Discarded “${item.name}”.`), error: null };
     }
     case 'consume-item': {
       const item = state.items.find((entry) => entry.id === action.itemId);
@@ -1163,7 +1279,6 @@ function applyDeviceTransitionCore(state: CharacterDevices, action: Exclude<Devi
   }
 }
 
-/** Read one laptop app's persisted slice, falling back when absent or malformed. */
 const deviceStateSectionLabel = '[Physical Inventory & Device State]';
 
 /**
@@ -1219,6 +1334,7 @@ export function formatCharacterDevicesForPrompt(
       statusParts.push(`Nightshift OS UNLOCKED (handle: ${dev.nightshift.handle || 'ghost'})`);
     }
     lines.push(`- Laptop (${laptop.label}): ${statusParts.join(', ')}`);
+    if (laptopAccess.ok) lines.push(...formatLaptopAppsForPrompt(dev.laptopApps, dev.nightshift.unlocked));
   }
 
   // 4. Physical Wallet (emit when non-default: cash > 0, cards present, or wallet not carried)

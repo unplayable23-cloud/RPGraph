@@ -37,6 +37,7 @@ import {
   defaultRpStorybookImageDescriptionPromptSettings,
   emptyRpStorybook,
   nextStorybookCharacterImageId,
+  withAddedStorybookCharacterImage,
   parseRpStorybookJson,
   rpStorybookCharacterBanking,
   rpStorybookFormattedText,
@@ -89,7 +90,9 @@ import type { StorybookConversionResult } from '../storybook/conversion';
 import { formatContextValue } from '../data-management/formatters';
 import { TextMetricsApi } from '../llm/tokenMetrics';
 import { sanitizeDataUrls } from '../utils/sanitize';
-import { normalizeImageAttachment } from '../utils/imageNormalization';
+import { encodedDataUrlBytes, normalizeImageAttachment } from '../utils/imageNormalization';
+import { ImageGenerationAssistantDialog, type ImageGenerationAssistantDialogProps } from './ImageGenerationAssistantDialog';
+import { imageGenerationCharacterContext } from '../chat/imageGenerationAssistant';
 import { copyTextToClipboard, readTextFromClipboard } from '../utils/clipboard';
 import { formatLogTimestamp } from '../utils/format';
 import { CharacterAvatar } from './CharacterAvatar';
@@ -1100,6 +1103,14 @@ type StorybookCreatorDialogProps = {
   onImportCharacterCard: () => Promise<void>;
   onExportCharacter: (characterId: string) => Promise<void>;
   onDeleteCharacter: (characterId: string) => void;
+  /**
+   * Providers and model handlers for the image assistant, as in the Character
+   * Creator. The cast context and save target come from this Storybook. Without
+   * it, the Generate Image button is hidden.
+   */
+  imageGeneration?: Omit<ImageGenerationAssistantDialogProps,
+    'saveCharacters' | 'preferredSaveCharacterId' | 'onSaveImage' | 'onClose'
+    | 'characterContext' | 'characterCount' | 'availableCharacterLoras' | 'chatHistoryContext'>;
   pendingConversion: {
     fileName?: string;
     sourceValue: unknown;
@@ -2842,6 +2853,7 @@ export function StorybookCreatorDialog({
   onImportCharacterCard,
   onExportCharacter,
   onDeleteCharacter,
+  imageGeneration,
   pendingConversion,
   onBeginConversionReview,
   onImproveConversion,
@@ -2873,6 +2885,7 @@ export function StorybookCreatorDialog({
   const [imageOwner, setImageOwner] = useState<StorybookImageOwner | null>(null);
   const [imageDialogMode, setImageDialogMode] = useState<CharacterImagesDialogMode>('images');
   const [comfyConfigCharacterId, setComfyConfigCharacterId] = useState<string | null>(null);
+  const [generateImageCharacterId, setGenerateImageCharacterId] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<
     | {
         title: string;
@@ -2910,6 +2923,25 @@ export function StorybookCreatorDialog({
     }
   }, [node.data.storybookJson]);
   const storybook = parsedStorybook ?? emptyRpStorybook;
+  const latestStorybookRef = useRef(storybook);
+  useEffect(() => {
+    latestStorybookRef.current = storybook;
+  }, [storybook]);
+  async function saveGeneratedCharacterImage(characterId: string, name: string, dataUrl: string, description: string) {
+    const mimeType = /^data:([^;,]+)/.exec(dataUrl)?.[1] ?? 'image/png';
+    const image = await normalizeImageAttachment({
+      name: `generated-${name}.png`,
+      mimeType,
+      size: encodedDataUrlBytes(dataUrl),
+      dataUrl,
+    }, () => 'pending-image');
+    // Read the Storybook again: it may have changed while the image was generating.
+    const saved = onUpdateStorybook(
+      withAddedStorybookCharacterImage(latestStorybookRef.current, characterId, image, description),
+      `Added a generated image for ${name}.`,
+    );
+    if (!saved) throw new Error(`Could not save the image for ${name}.`);
+  }
   const editingDisabled = isSubmitting || !parsedStorybook;
   const estimatedPromptTokens = useMemo(
     () => estimatedRpStorybookPromptTokens(pendingConversion?.result.storybook ?? storybook),
@@ -3420,6 +3452,16 @@ export function StorybookCreatorDialog({
                                   >
                                     Character Images
                                   </button>
+                                  {imageGeneration && (
+                                    <button
+                                      type="button"
+                                      className="character-images-button nodrag"
+                                      title={`Generate an image of ${character.name || character.id} and add it to their gallery`}
+                                      onClick={() => setGenerateImageCharacterId(character.id)}
+                                    >
+                                      Generate Image
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     className="character-images-button nodrag"
@@ -3652,6 +3694,31 @@ export function StorybookCreatorDialog({
             onClose={() => setImageOwner(null)}
           />
         )}
+        {generateImageCharacterId && imageGeneration && (() => {
+          const target = storybook.characters.find((entry) => entry.id === generateImageCharacterId);
+          if (!target) return null;
+          return (
+            <ImageGenerationAssistantDialog
+              {...imageGeneration}
+              // This Storybook's own cast, so it works before the story is running.
+              characterContext={imageGenerationCharacterContext(storybook.characters.map((entry) => ({
+                name: entry.name,
+                profile: { description: entry.description, personality: entry.personality, speechStyle: entry.speechStyle },
+                comfyConfig: entry.comfyConfig,
+              })))}
+              characterCount={storybook.characters.length}
+              availableCharacterLoras={storybook.characters.flatMap((entry) => {
+                const loraName = entry.comfyConfig?.loraName.trim();
+                return loraName ? [`${entry.name}: ${loraName}`] : [];
+              })}
+              chatHistoryContext=""
+              saveCharacters={[{ id: target.id, name: target.name || target.id, images: target.images }]}
+              preferredSaveCharacterId={target.id}
+              onSaveImage={({ dataUrl, description }) => saveGeneratedCharacterImage(target.id, target.name || target.id, dataUrl, description)}
+              onClose={() => setGenerateImageCharacterId(null)}
+            />
+          );
+        })()}
         {comfyConfigCharacterId && (
           <CharacterSetupDialog
             identityLocked={identityLocked || storybook.openingHistory.turns.length > 0 || storybook.openingHistory.events.length > 0}

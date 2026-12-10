@@ -111,6 +111,7 @@ import {
   applyDeviceTransition,
   emptyCharacterDevices,
   normalizeCharacterDevices,
+  revertTurnInventoryForAll,
   type DeviceTransition,
 } from './devices/deviceInventory';
 import {
@@ -1432,6 +1433,7 @@ function App() {
     setSelectedEventId,
     closeEvent,
     cancelEvent,
+    addEvent,
     highlightedEventIds,
     unreadPhoneConversations,
     unreadPhoneNotificationCount,
@@ -3716,23 +3718,31 @@ function App() {
   }, []);
 
   // Devices & inventory: validated per-character transitions, persisted in the RP save.
+  // The turn extractor awaits a model call; it reads this afterwards so manual edits made meanwhile survive.
+  const devicesByCharacterRef = useRef(devicesByCharacter);
+  useEffect(() => {
+    devicesByCharacterRef.current = devicesByCharacter;
+  }, [devicesByCharacter]);
   const viewedCharacterDevices = useMemo(() => {
     const current = viewedPhoneCharacter ? devicesByCharacter[viewedPhoneCharacter.id] : undefined;
     return current ? normalizeCharacterDevices(current) : emptyCharacterDevices();
   }, [devicesByCharacter, viewedPhoneCharacter]);
+  const viewedHasLaptop = viewedCharacterDevices.devices.laptop.ownership !== 'none';
 
   function transitionDevices(characterId: string, action: DeviceTransition): string | null {
     if (!characterId) {
       notifySystem('warning', 'Select a character first.');
       return 'Select a character first.';
     }
-    const current = devicesByCharacter[characterId];
+    // Latest state, not this render's: laptop replies land later, and quick saves follow each other.
+    const current = devicesByCharacterRef.current[characterId];
     const dev = current ? normalizeCharacterDevices(current) : emptyCharacterDevices();
     const result = applyDeviceTransition(dev, action);
     if (result.error) {
       notifySystem('warning', result.error);
       return result.error;
     }
+    devicesByCharacterRef.current = { ...devicesByCharacterRef.current, [characterId]: result.state };
     setDevicesByCharacter((prev) => ({ ...prev, [characterId]: result.state }));
     return null;
   }
@@ -5233,6 +5243,10 @@ function App() {
             characterId: targetId,
             characterName,
             currentDev,
+            getCurrentDev: () => {
+              const latest = devicesByCharacterRef.current[targetId];
+              return latest ? normalizeCharacterDevices(latest) : emptyCharacterDevices();
+            },
             nodeLlm,
             connectionId: defaultConnectionId,
             notifySystem,
@@ -5651,6 +5665,7 @@ function App() {
     setPhoneNotesByCharacter((current) =>
       revertCreatedPhoneNotesForMessages(current, removedTurnMessages, messagesRef.current)
     );
+    setDevicesByCharacter((current) => revertTurnInventoryForAll(current, turn.id));
     cancelEditMessage();
   }
 
@@ -7412,7 +7427,7 @@ function App() {
                     onSwitchHintSeen={() => setPhoneNotificationSwitchHintSeen(true)}
                   />
                 )}
-                {laptopAvailable && (
+                {laptopAvailable && viewedHasLaptop && (
                   <button
                     className={chatPanelView === 'laptop' ? 'active' : ''}
                     type="button"
@@ -7961,9 +7976,22 @@ function App() {
               ctx={{
                 characterId: viewedPhoneCharacter?.id ?? '',
                 characterName: viewedPhoneCharacter?.name ?? inventoryCharacter?.name ?? 'Character',
+                characterInfo: viewedPhoneCharacter
+                  ? [viewedPhoneCharacter.profile.description, viewedPhoneCharacter.profile.personality, viewedPhoneCharacter.profile.speechStyle].map((part) => part?.trim()).filter(Boolean).join('\n')
+                  : '',
                 dev: viewedCharacterDevices,
                 onTransition: (action) => transitionDevices(viewedPhoneCharacter?.id ?? '', action),
                 onOpenInventory: openInventoryForViewedCharacter,
+                rpDateTime: rpTimeTrackingEnabled ? latestHistoryRpDateTime(messages) : undefined,
+                rpDateTimeFormat,
+                rpWeekdayLanguage,
+                complete: defaultConnectionId
+                  ? async (label, prompt) => (await nodeLlm.complete({ connectionId: defaultConnectionId, nodeId: 'laptop', label, prompt, fastTask: true })).text
+                  : undefined,
+                galleryImages: phoneGalleryImages,
+                rpEvents: upcomingEvents,
+                onAddRpEvent: eventManagerAvailable ? addEvent : undefined,
+                onCancelRpEvent: eventManagerAvailable ? cancelEvent : undefined,
               }}
             />
           ) : (
@@ -8211,7 +8239,7 @@ function App() {
                   <PhoneIcon />
                 </PhoneTab>
               )}
-              {laptopAvailable && (
+              {laptopAvailable && viewedHasLaptop && (
                 <button
                   className={`big-screen-rail-button${chatPanelView === 'laptop' ? ' active' : ''}`}
                   type="button"
@@ -8301,7 +8329,7 @@ function App() {
                   <PhoneIcon />
                 </PhoneTab>
               )}
-              {laptopAvailable && (
+              {laptopAvailable && viewedHasLaptop && (
                 <button
                   className={`big-screen-rail-button${chatPanelView === 'laptop' ? ' active' : ''}`}
                   type="button"
@@ -8478,6 +8506,19 @@ function App() {
           onImportCharacterCard={() => importCharacterCard(storybookCreatorNode.id)}
           onExportCharacter={(characterId) => exportStorybookCharacter(storybookCreatorNode.id, characterId)}
           onDeleteCharacter={(characterId) => setCharacterRemoval({ nodeId: storybookCreatorNode.id, characterId })}
+          imageGeneration={{
+            connections,
+            providerHealthById,
+            estimatedTokenBytesPerToken: activeTokenEstimateBytesPerToken,
+            modelStateById: imageAssistantModelStateById,
+            onSetLlmModelLoaded: setImageAssistantLlmModelLoaded,
+            onUnloadComfyModel: unloadImageAssistantComfyModel,
+            onRefreshModelState: (providerId) => void refreshImageAssistantModelState(providerId),
+            onSubmitAssistantMessage: submitImageAssistantMessage,
+            onGenerateImages: generateImageAssistantImages,
+            availableComfyModels,
+            onLoadComfyModels: (connection) => void loadComfyModelLists(connection, { showStatus: false }),
+          }}
           pendingConversion={
             pendingStorybookConversion?.nodeId === storybookCreatorNode.id
               ? pendingStorybookConversion

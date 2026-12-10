@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import {
-  getWalletCashTotal,
+  formatCash,
   resolveWalletAccess,
   type CharacterDevices,
   type DeviceTransition,
   type WalletCardKind,
 } from '../../devices/deviceInventory';
+import { WhereSelect } from './InventoryItemCard';
 
 interface PhysicalWalletViewProps {
   characterName: string;
@@ -27,8 +28,15 @@ export function PhysicalWalletView({ characterName, dev, onTransition }: Physica
   const [cardIssuer, setCardIssuer] = useState('');
   const [cardLast4, setCardLast4] = useState('');
 
-  const usdTotal = getWalletCashTotal(wallet, 'USD');
-  const otherCurrencies = wallet.cash.filter((c) => c.currency !== 'USD' && c.amount > 0);
+  // The first currency held leads (amounts in different currencies can't be ranked); the rest sit beside it.
+  const held = wallet.cash.filter((c) => c.amount > 0);
+  const main = held[0] ?? wallet.cash[0] ?? { currency: 'USD', amount: 0 };
+  const otherCurrencies = held.filter((c) => c !== main);
+  const currencyChoices = [...new Set(['USD', 'EUR', 'GBP', 'IDR', ...wallet.cash.map((c) => c.currency)])];
+  const walletWhere =
+    wallet.possession === 'stored' ? `bag:${wallet.containerId}` :
+    wallet.possession === 'placed' ? `place:${wallet.placeId}` :
+    wallet.possession;
 
   const handleSpendCash = (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,19 +110,19 @@ export function PhysicalWalletView({ characterName, dev, onTransition }: Physica
           </div>
         </div>
         <div className="wallet-status-right">
-          <button
-            type="button"
-            className="wallet-toggle-lost-btn"
-            onClick={() =>
+          <WhereSelect
+            dev={dev}
+            value={walletWhere}
+            label="Where the wallet is"
+            onChange={(location) =>
               onTransition({
                 type: 'set-wallet-possession',
-                possession: wallet.possession === 'lost' ? 'carried' : 'lost',
+                possession: location.type === 'container' ? 'stored' : location.type === 'place' ? 'placed' : location.type,
+                containerId: location.type === 'container' ? location.containerId : null,
+                placeId: location.type === 'place' ? location.placeId : null,
               })
             }
-            title={wallet.possession === 'lost' ? 'Mark as recovered' : 'Mark as lost'}
-          >
-            {wallet.possession === 'lost' ? 'Mark Recovered' : 'Mark Lost'}
-          </button>
+          />
         </div>
       </div>
 
@@ -134,9 +142,7 @@ export function PhysicalWalletView({ characterName, dev, onTransition }: Physica
             </span>
           </div>
           <div className="wallet-cash-main">
-            <span className="wallet-currency-symbol">$</span>
-            <span className="wallet-cash-amount">{usdTotal.toFixed(2)}</span>
-            <span className="wallet-currency-code">USD</span>
+            <span className="wallet-cash-amount">{formatCash(main.amount, main.currency)}</span>
           </div>
         </div>
 
@@ -144,8 +150,7 @@ export function PhysicalWalletView({ characterName, dev, onTransition }: Physica
           <div className="wallet-other-currencies">
             {otherCurrencies.map((entry) => (
               <div key={entry.currency} className="wallet-currency-pill">
-                <span>{entry.currency}:</span>
-                <strong>{entry.amount.toLocaleString()}</strong>
+                <strong>{formatCash(entry.amount, entry.currency)}</strong>
               </div>
             ))}
           </div>
@@ -205,7 +210,7 @@ export function PhysicalWalletView({ characterName, dev, onTransition }: Physica
                 </div>
                 {typeof rcpt.amount === 'number' && (
                   <span className="wallet-receipt-amount">
-                    -${rcpt.amount.toFixed(2)} {rcpt.currency || 'USD'}
+                    −{formatCash(rcpt.amount, rcpt.currency || 'USD')}
                   </span>
                 )}
               </li>
@@ -257,10 +262,9 @@ export function PhysicalWalletView({ characterName, dev, onTransition }: Physica
                     onChange={(e) => setAdjustCurrency(e.target.value)}
                     aria-label="Currency"
                   >
-                    <option value="USD">USD</option>
-                    <option value="EUR">EUR</option>
-                    <option value="GBP">GBP</option>
-                    <option value="IDR">IDR</option>
+                    {currencyChoices.map((code) => (
+                      <option key={code} value={code}>{code}</option>
+                    ))}
                   </select>
                 </label>
                 <label className="wallet-field-wide">

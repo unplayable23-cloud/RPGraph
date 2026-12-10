@@ -5,6 +5,7 @@ import { InventoryPanel } from '../components/InventoryPanel';
 import {
   applyDeviceTransition,
   emptyCharacterDevices,
+  formatCash,
 } from './deviceInventory';
 
 describe('Inventory & Wallet UI rendering', () => {
@@ -63,8 +64,8 @@ describe('Inventory & Wallet UI rendering', () => {
     );
 
     expect(html).toContain('Physical Cash');
-    expect(html).toContain('140.00');
-    expect(html).toContain('USD');
+    // Formatting follows the system locale, so compare against the same formatter.
+    expect(html).toContain(formatCash(140, 'USD'));
     expect(html).toContain('Metro Pass');
     expect(html).toContain('8812');
     expect(html).toContain('separate from phone Banking app');

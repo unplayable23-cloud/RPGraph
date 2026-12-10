@@ -1,48 +1,45 @@
 import { useState } from 'react';
+import {
+  applyLaptopSetup,
+  buildLaptopSetupPrompt,
+  emptyNotes,
+  laptopId,
+  parseJsonObject,
+  type LaptopNote,
+  type NotesData,
+} from '../../devices/laptopData';
 import { useLaptopAppData, type LaptopContext } from './laptopFramework';
+import { DraftField } from './laptopWidgets';
 
 // ---------- Files ----------
 
 type FileNode = { id: string; parentId: string | null; name: string; kind: 'folder' | 'file'; sizeKb: number };
 type FilesData = { nodes: FileNode[] };
 
-function seedFiles(): FilesData {
-  return {
-    nodes: [
-      { id: 'f-root-docs', parentId: null, name: 'Documents', kind: 'folder', sizeKb: 0 },
-      { id: 'f-root-pics', parentId: null, name: 'Pictures', kind: 'folder', sizeKb: 0 },
-      { id: 'f-root-dl', parentId: null, name: 'Downloads', kind: 'folder', sizeKb: 0 },
-      { id: 'f1', parentId: 'f-root-docs', name: 'rent-receipts.txt', kind: 'file', sizeKb: 4 },
-      { id: 'f2', parentId: 'f-root-dl', name: 'transit-map.pdf', kind: 'file', sizeKb: 812 },
-      { id: 'f3', parentId: 'f-root-dl', name: 'night-market-flyer.png', kind: 'file', sizeKb: 340 },
-    ],
-  };
-}
+const emptyFiles = (): FilesData => ({
+  nodes: [
+    { id: 'f-root-docs', parentId: null, name: 'Documents', kind: 'folder', sizeKb: 0 },
+    { id: 'f-root-pics', parentId: null, name: 'Pictures', kind: 'folder', sizeKb: 0 },
+    { id: 'f-root-dl', parentId: null, name: 'Downloads', kind: 'folder', sizeKb: 0 },
+  ],
+});
 
 export function FilesApp({ ctx }: { ctx: LaptopContext }) {
-  const [data, setData] = useLaptopAppData<FilesData>(ctx, 'files', seedFiles);
+  const [data, update] = useLaptopAppData<FilesData>(ctx, 'files', emptyFiles);
   const [cwd, setCwd] = useState<string | null>(null);
   const [name, setName] = useState('');
   const here = data.nodes.filter((node) => node.parentId === cwd);
   const crumbs: FileNode[] = [];
-  {
-    let cursor = cwd;
-    while (cursor) {
-      const folder = data.nodes.find((node) => node.id === cursor);
-      if (!folder) break;
-      crumbs.unshift(folder);
-      cursor = folder.parentId;
-    }
+  for (let cursor = cwd; cursor;) {
+    const folder = data.nodes.find((node) => node.id === cursor);
+    if (!folder) break;
+    crumbs.unshift(folder);
+    cursor = folder.parentId;
   }
   const create = (kind: 'folder' | 'file') => {
     const trimmed = name.trim();
     if (!trimmed) return;
-    setData({
-      nodes: [
-        ...data.nodes,
-        { id: `f-${Date.now().toString(36)}`, parentId: cwd, name: trimmed, kind, sizeKb: kind === 'file' ? 1 : 0 },
-      ],
-    });
+    update((current) => ({ nodes: [...current.nodes, { id: laptopId('f'), parentId: cwd, name: trimmed, kind, sizeKb: kind === 'file' ? 1 : 0 }] }));
     setName('');
   };
   return (
@@ -60,45 +57,36 @@ export function FilesApp({ ctx }: { ctx: LaptopContext }) {
         {here.map((node) => (
           <li key={node.id}>
             {node.kind === 'folder' ? (
-              <button type="button" onClick={() => setCwd(node.id)}>
-                {'\u25A4'} {node.name}
-              </button>
+              <button type="button" onClick={() => setCwd(node.id)}>▤ {node.name}</button>
             ) : (
-              <span>{'\u25A2'} {node.name} <span className="laptop-muted">({node.sizeKb} KB)</span></span>
+              <span>▢ {node.name} <span className="laptop-muted">({node.sizeKb} KB)</span></span>
             )}
             <button
               type="button"
               className="laptop-danger"
               aria-label={`Delete ${node.name}`}
-              onClick={() => {
+              onClick={() => update((current) => {
                 const removeIds = new Set<string>([node.id]);
-                let grew = true;
-                while (grew) {
+                for (let grew = true; grew;) {
                   grew = false;
-                  for (const entry of data.nodes) {
+                  for (const entry of current.nodes) {
                     if (entry.parentId && removeIds.has(entry.parentId) && !removeIds.has(entry.id)) {
                       removeIds.add(entry.id);
                       grew = true;
                     }
                   }
                 }
-                setData({ nodes: data.nodes.filter((entry) => !removeIds.has(entry.id)) });
-              }}
+                return { nodes: current.nodes.filter((entry) => !removeIds.has(entry.id)) };
+              })}
             >
-              {'\u00D7'}
+              ×
             </button>
           </li>
         ))}
         {here.length === 0 && <li className="laptop-muted">Empty folder.</li>}
       </ul>
-      <form
-        className="laptop-row"
-        onSubmit={(event) => {
-          event.preventDefault();
-          create('file');
-        }}
-      >
-        <input value={name} onChange={(event) => setName(event.target.value)} placeholder="New file or folder\u2026" aria-label="Name" />
+      <form className="laptop-row" onSubmit={(event) => { event.preventDefault(); create('file'); }}>
+        <input value={name} onChange={(event) => setName(event.target.value)} placeholder="New file or folder…" aria-label="Name" />
         <button type="submit">+ File</button>
         <button type="button" onClick={() => create('folder')}>+ Folder</button>
       </form>
@@ -106,91 +94,46 @@ export function FilesApp({ ctx }: { ctx: LaptopContext }) {
   );
 }
 
-// ---------- Photos & Downloads ----------
-
-type PhotoItem = { id: string; title: string; hue: number; kind: 'photo' | 'download' };
-type PhotosData = { items: PhotoItem[] };
-
-function seedPhotos(): PhotosData {
-  return {
-    items: [
-      { id: 'p1', title: 'Harbor at dusk', hue: 210, kind: 'photo' },
-      { id: 'p2', title: 'Market neon', hue: 320, kind: 'photo' },
-      { id: 'p3', title: 'transit-map.pdf', hue: 150, kind: 'download' },
-    ],
-  };
-}
+// ---------- Photos: the character's Storybook gallery ----------
 
 export function PhotosApp({ ctx }: { ctx: LaptopContext }) {
-  const [data, setData] = useLaptopAppData<PhotosData>(ctx, 'photos', seedPhotos);
-  const [filter, setFilter] = useState<'all' | 'photo' | 'download'>('all');
   const [openId, setOpenId] = useState<string | null>(null);
-  const open = data.items.find((item) => item.id === openId) ?? null;
-  const visible = data.items.filter((item) => filter === 'all' || item.kind === filter);
+  const open = ctx.galleryImages.find((image) => image.id === openId) ?? null;
+  if (open) {
+    return (
+      <div className="laptop-app laptop-photo-view">
+        <img className="laptop-photo-large" src={open.dataUrl} alt={open.description || open.name} />
+        {open.description && <p>{open.description}</p>}
+        <div className="laptop-row">
+          <button type="button" onClick={() => setOpenId(null)}>Back</button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="laptop-app">
-      <div className="laptop-row">
-        {(['all', 'photo', 'download'] as const).map((kind) => (
-          <button key={kind} type="button" className={filter === kind ? 'laptop-primary' : ''} onClick={() => setFilter(kind)}>
-            {kind === 'all' ? 'All' : kind === 'photo' ? 'Photos' : 'Downloads'}
+      <p className="laptop-muted">{ctx.characterName}&apos;s pictures. Images generated or saved to this character&apos;s gallery appear here.</p>
+      <div className="laptop-photo-grid">
+        {ctx.galleryImages.map((image) => (
+          <button key={image.id} type="button" className="laptop-photo" onClick={() => setOpenId(image.id)} title={image.description || image.name}>
+            <img className="laptop-photo-thumb" src={image.dataUrl} alt="" loading="lazy" />
+            <span className="laptop-photo-title">{image.description || image.name}</span>
           </button>
         ))}
+        {ctx.galleryImages.length === 0 && <p className="laptop-muted">No pictures yet.</p>}
       </div>
-      {open ? (
-        <div className="laptop-photo-view">
-          <div className="laptop-photo-large" style={{ background: `linear-gradient(135deg, hsl(${open.hue} 60% 45%), hsl(${(open.hue + 60) % 360} 65% 30%))` }} />
-          <p><strong>{open.title}</strong></p>
-          <div className="laptop-row">
-            <button type="button" onClick={() => setOpenId(null)}>Back</button>
-            <button
-              type="button"
-              className="laptop-danger"
-              onClick={() => {
-                setData({ items: data.items.filter((item) => item.id !== open.id) });
-                setOpenId(null);
-              }}
-            >
-              Delete
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="laptop-photo-grid">
-          {visible.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="laptop-photo"
-              onClick={() => setOpenId(item.id)}
-              title={item.title}
-            >
-              <span
-                className="laptop-photo-thumb"
-                style={{ background: `linear-gradient(135deg, hsl(${item.hue} 60% 45%), hsl(${(item.hue + 60) % 360} 65% 30%))` }}
-              />
-              <span className="laptop-photo-title">{item.title}</span>
-            </button>
-          ))}
-          {visible.length === 0 && <p className="laptop-muted">Nothing here yet.</p>}
-        </div>
-      )}
     </div>
   );
 }
 
 // ---------- Notes ----------
 
-type LaptopNote = { id: string; title: string; body: string };
-type NotesData = { notes: LaptopNote[] };
-
-function seedNotes(): NotesData {
-  return { notes: [{ id: 'n1', title: 'Ideas', body: 'Ask stall 27 about the old camera lens.' }] };
-}
-
 export function NotesApp({ ctx }: { ctx: LaptopContext }) {
-  const [data, setData] = useLaptopAppData<NotesData>(ctx, 'notes', seedNotes);
+  const [data, update] = useLaptopAppData<NotesData>(ctx, 'notes', emptyNotes);
   const [openId, setOpenId] = useState<string | null>(data.notes[0]?.id ?? null);
   const open = data.notes.find((note) => note.id === openId) ?? null;
+  const edit = (id: string, change: Partial<LaptopNote>) =>
+    update((current) => ({ notes: current.notes.map((note) => (note.id === id ? { ...note, ...change } : note)) }));
   return (
     <div className="laptop-app laptop-mail">
       <div className="laptop-mail-list">
@@ -198,20 +141,15 @@ export function NotesApp({ ctx }: { ctx: LaptopContext }) {
           type="button"
           className="laptop-primary"
           onClick={() => {
-            const note: LaptopNote = { id: `n-${Date.now().toString(36)}`, title: 'Untitled', body: '' };
-            setData({ notes: [...data.notes, note] });
+            const note: LaptopNote = { id: laptopId('n'), title: 'Untitled', body: '' };
+            update((current) => ({ notes: [...current.notes, note] }));
             setOpenId(note.id);
           }}
         >
           New note
         </button>
         {data.notes.map((note) => (
-          <button
-            key={note.id}
-            type="button"
-            className={`laptop-mail-row${note.id === openId ? ' active' : ''}`}
-            onClick={() => setOpenId(note.id)}
-          >
+          <button key={note.id} type="button" className={`laptop-mail-row${note.id === openId ? ' active' : ''}`} onClick={() => setOpenId(note.id)}>
             <span className="laptop-mail-subject">{note.title || 'Untitled'}</span>
           </button>
         ))}
@@ -219,31 +157,13 @@ export function NotesApp({ ctx }: { ctx: LaptopContext }) {
       <div className="laptop-mail-read">
         {open ? (
           <>
-            <input
-              value={open.title}
-              aria-label="Note title"
-              onChange={(event) => {
-                const title = event.target.value;
-                setData({ notes: data.notes.map((note) => (note.id === open.id ? { ...note, title } : note)) });
-              }}
-            />
-            <textarea
-              value={open.body}
-              rows={12}
-              aria-label="Note body"
-              onChange={(event) => {
-                const body = event.target.value;
-                setData({ notes: data.notes.map((note) => (note.id === open.id ? { ...note, body } : note)) });
-              }}
-            />
+            <DraftField key={`${open.id}-title`} value={open.title} aria-label="Note title" onCommit={(title) => edit(open.id, { title })} />
+            <DraftField key={`${open.id}-body`} multiline value={open.body} rows={12} aria-label="Note body" onCommit={(body) => edit(open.id, { body })} />
             <div className="laptop-row">
               <button
                 type="button"
                 className="laptop-danger"
-                onClick={() => {
-                  setData({ notes: data.notes.filter((note) => note.id !== open.id) });
-                  setOpenId(null);
-                }}
+                onClick={() => { update((current) => ({ notes: current.notes.filter((note) => note.id !== open.id) })); setOpenId(null); }}
               >
                 Delete
               </button>
@@ -260,10 +180,7 @@ export function NotesApp({ ctx }: { ctx: LaptopContext }) {
 // ---------- Settings ----------
 
 type SettingsData = { wallpaper: number };
-
-function seedSettings(): SettingsData {
-  return { wallpaper: 0 };
-}
+const emptySettings = (): SettingsData => ({ wallpaper: 0 });
 
 const wallpapers = [
   'linear-gradient(135deg, #1b2a4a, #3b1f4d)',
@@ -271,20 +188,55 @@ const wallpapers = [
   'linear-gradient(135deg, #4a1b2a, #5c3a12)',
 ];
 
+/** Fill the laptop with starter mail, docs, notes and bookmarks written for this character. */
+function StorySetupButton({ ctx }: { ctx: LaptopContext }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  const [error, setError] = useState('');
+  if (!ctx.complete) return <p className="laptop-muted">Connect a text model to set the laptop up from the story.</p>;
+  const run = async () => {
+    setState('busy');
+    setError('');
+    try {
+      const reply = await ctx.complete!('Laptop setup from story', buildLaptopSetupPrompt(ctx.characterName, ctx.characterInfo, ctx.dev.nightshift.unlocked));
+      const parsed = parseJsonObject(reply);
+      if (!parsed) throw new Error('The model did not return readable content.');
+      const apps = applyLaptopSetup(ctx.dev.laptopApps, parsed);
+      for (const [app, data] of Object.entries(apps)) {
+        if (data !== ctx.dev.laptopApps[app]) ctx.onTransition({ type: 'set-laptop-app', app, data });
+      }
+      setState('done');
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+      setState('idle');
+    }
+  };
+  return (
+    <div>
+      <button type="button" className="laptop-primary" disabled={state === 'busy'} onClick={() => { void run(); }}>
+        {state === 'busy' ? 'Setting up…' : 'Set up from story'}
+      </button>
+      {state === 'done' && <span className="laptop-muted"> Added starter mail, documents, notes and bookmarks.</span>}
+      {error && <p className="laptop-error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 export function SettingsApp({ ctx }: { ctx: LaptopContext }) {
-  const [data, setData] = useLaptopAppData<SettingsData>(ctx, 'settings', seedSettings);
+  const [data, update] = useLaptopAppData<SettingsData>(ctx, 'settings', emptySettings);
   const laptop = ctx.dev.devices.laptop;
   const storageUsedMb = 1800 + JSON.stringify(ctx.dev.laptopApps).length / 1024;
   return (
     <div className="laptop-app">
       <h4>Device information</h4>
       <ul className="laptop-list">
-        <li><span className="laptop-muted">Name</span> \u2014 {laptop.label}</li>
-        <li><span className="laptop-muted">Ownership</span> \u2014 {laptop.ownership}</li>
-        <li><span className="laptop-muted">Power</span> \u2014 {laptop.power}</li>
-        <li><span className="laptop-muted">Display</span> \u2014 {laptop.display}</li>
-        <li><span className="laptop-muted">Storage</span> \u2014 {(storageUsedMb / 1024).toFixed(2)} GB of 256 GB used</li>
+        <li><span className="laptop-muted">Name</span> — {laptop.label}</li>
+        <li><span className="laptop-muted">Ownership</span> — {laptop.ownership}</li>
+        <li><span className="laptop-muted">Power</span> — {laptop.power}</li>
+        <li><span className="laptop-muted">Display</span> — {laptop.display}</li>
+        <li><span className="laptop-muted">Storage</span> — {(storageUsedMb / 1024).toFixed(2)} GB of 256 GB used</li>
       </ul>
+      <h4>Content</h4>
+      <StorySetupButton ctx={ctx} />
       <h4>Wallpaper</h4>
       <div className="laptop-row">
         {wallpapers.map((wallpaper, index) => (
@@ -294,27 +246,15 @@ export function SettingsApp({ ctx }: { ctx: LaptopContext }) {
             aria-label={`Wallpaper ${index + 1}`}
             className={`laptop-wallpaper-swatch${data.wallpaper === index ? ' active' : ''}`}
             style={{ background: wallpaper }}
-            onClick={() => setData({ wallpaper: index })}
+            onClick={() => update(() => ({ wallpaper: index }))}
           />
         ))}
       </div>
       <h4>Power</h4>
       <div className="laptop-row">
-        <button
-          type="button"
-          onClick={() => ctx.onTransition({ type: 'set-device-power', device: 'laptop', power: 'off' })}
-        >
-          Shut down
-        </button>
-        <button
-          type="button"
-          onClick={() => ctx.onTransition({ type: 'set-device-lock', device: 'laptop', locked: true })}
-        >
-          Lock
-        </button>
-        <button type="button" onClick={ctx.onOpenInventory}>
-          Open inventory
-        </button>
+        <button type="button" onClick={() => ctx.onTransition({ type: 'set-device-power', device: 'laptop', power: 'off' })}>Shut down</button>
+        <button type="button" onClick={() => ctx.onTransition({ type: 'set-device-lock', device: 'laptop', locked: true })}>Lock</button>
+        <button type="button" onClick={ctx.onOpenInventory}>Open inventory</button>
       </div>
     </div>
   );

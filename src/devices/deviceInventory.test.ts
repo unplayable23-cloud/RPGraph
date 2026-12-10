@@ -8,6 +8,8 @@ import {
   normalizeCharacterDevices,
   normalizeDevicesByCharacter,
   resolveDeviceAccess,
+  formatCash,
+  walletCashSummary,
 } from './deviceInventory';
 import { extractProposedEventsHeuristic, validateAndApplyTurnEvents } from './automaticTurnInventory';
 
@@ -305,5 +307,31 @@ describe('physical wallet & cash handling', () => {
       ],
     });
     expect(cleaned.items.map((i) => i.name)).toEqual(['Government Phone']);
+  });
+});
+
+describe('item editing and currency display', () => {
+  it('edits an item and refuses a quantity below one', () => {
+    let dev = emptyCharacterDevices();
+    dev = applyDeviceTransition(dev, { type: 'add-item', name: 'Rope', kind: 'tool' }).state;
+    const id = dev.items[0].id;
+    const edited = applyDeviceTransition(dev, { type: 'update-item', itemId: id, name: 'Long rope', quantity: 3, notes: '20 m' });
+    expect(edited.error).toBeNull();
+    expect(edited.state.items[0]).toMatchObject({ name: 'Long rope', quantity: 3, notes: '20 m', kind: 'tool' });
+    expect(applyDeviceTransition(dev, { type: 'update-item', itemId: id, quantity: 0 }).error).toBeTruthy();
+  });
+
+  it('drops to "lost" when the character is at no known place', () => {
+    let dev = emptyCharacterDevices();
+    dev = applyDeviceTransition(dev, { type: 'add-item', name: 'Hat', kind: 'other' }).state;
+    const dropped = applyDeviceTransition(dev, { type: 'drop-item', itemId: dev.items[0].id }).state;
+    expect(dropped.items[0].location).toEqual({ type: 'lost' });
+  });
+
+  it('summarises every currency held', () => {
+    let dev = emptyCharacterDevices();
+    dev = applyDeviceTransition(dev, { type: 'receive-cash', currency: 'IDR', amount: 5000 }).state;
+    expect(walletCashSummary(dev.wallet)).toBe(formatCash(5000, 'IDR'));
+    expect(walletCashSummary(emptyCharacterDevices().wallet)).toBe('no cash');
   });
 });

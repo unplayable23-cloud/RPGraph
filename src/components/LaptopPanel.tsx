@@ -4,8 +4,8 @@ import { resolveDeviceAccess } from '../devices/deviceInventory';
 import { NightshiftPanel } from './laptop/NightshiftPanel';
 import { BrowserApp, CalendarApp, DocsApp, MailApp } from './laptop/LaptopAppsCore';
 import { FilesApp, NotesApp, PhotosApp, SettingsApp, laptopWallpaper } from './laptop/LaptopAppsMedia';
+import { LaptopClock } from './laptop/laptopWidgets';
 import {
-  formatLaptopTime,
   laptopAppMeta,
   type LaptopAppId,
   type LaptopContext,
@@ -52,7 +52,7 @@ export function LaptopPanel({ ctx }: LaptopPanelProps) {
   if (laptop.locked) {
     return (
       <div className="laptop laptop-locked">
-        <p className="laptop-muted">{formatLaptopTime()}</p>
+        <p className="laptop-muted"><LaptopClock ctx={ctx} /></p>
         <h3>{laptop.label} is locked</h3>
         <button
           type="button"
@@ -75,7 +75,7 @@ export function LaptopPanel({ ctx }: LaptopPanelProps) {
       <div className="laptop" style={{ background: laptopWallpaper(ctx) }}>
         <div className="laptop-topbar">
           <span>{laptop.label}</span>
-          <span>{formatLaptopTime()}</span>
+          <LaptopClock ctx={ctx} />
         </div>
         {nightshiftOpen ? (
           <div className="laptop-window">

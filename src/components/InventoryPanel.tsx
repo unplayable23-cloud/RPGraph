@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  getWalletCashTotal,
   resolveDeviceAccess,
   resolveWalletAccess,
   type CharacterDevices,
@@ -8,8 +7,10 @@ import {
   type DeviceTransition,
   type DisplayCondition,
   type ItemKind,
+  walletCashSummary,
 } from '../devices/deviceInventory';
 import { PhysicalWalletView } from './inventory/PhysicalWalletView';
+import { InventoryItemCard, WhereSelect } from './inventory/InventoryItemCard';
 
 export type InventoryPanelProps = {
   characterId?: string;
@@ -26,8 +27,15 @@ export function InventoryPanel({
   characterName,
   dev,
   defaultTab = 'inventory',
-  onTransition,
+  onTransition: applyTransition,
 }: InventoryPanelProps) {
+  const [error, setError] = useState<string | null>(null);
+  // Show why a change was refused right here, not only in the system log.
+  const onTransition = (action: DeviceTransition) => {
+    const err = applyTransition(action);
+    setError(err);
+    return err;
+  };
   const [activeTab, setActiveTab] = useState<'inventory' | 'wallet' | 'devices'>(defaultTab);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -100,6 +108,57 @@ export function InventoryPanel({
     if (!err) setPlaceName('');
   };
 
+  const deviceWhere = (kind: DeviceKind) => {
+    const device = dev.devices[kind];
+    if (device.ownership === 'none') return null;
+    const value =
+      device.possession === 'stored' ? `bag:${device.containerId}` :
+      device.possession === 'placed' ? `place:${device.placeId}` :
+      device.possession;
+    return (
+      <label>
+        Where:
+        <WhereSelect
+          dev={dev}
+          value={value}
+          label={`Where the ${kind} is`}
+          onChange={(location) =>
+            onTransition({
+              type: 'set-device-possession',
+              device: kind,
+              possession: location.type === 'container' ? 'stored' : location.type === 'place' ? 'placed' : location.type,
+              containerId: location.type === 'container' ? location.containerId : null,
+              placeId: location.type === 'place' ? location.placeId : null,
+            })
+          }
+        />
+      </label>
+    );
+  };
+
+  const devicePowerLock = (kind: DeviceKind) => {
+    const device = dev.devices[kind];
+    if (device.ownership === 'none') return null;
+    return (
+      <>
+        <button
+          type="button"
+          className="item-btn"
+          onClick={() => onTransition({ type: 'set-device-power', device: kind, power: device.power === 'on' ? 'off' : 'on' })}
+        >
+          Power: {device.power === 'on' ? 'Turn Off' : 'Turn On'}
+        </button>
+        <button
+          type="button"
+          className="item-btn"
+          onClick={() => onTransition({ type: 'set-device-lock', device: kind, locked: !device.locked })}
+        >
+          Lock: {device.locked ? 'Unlock' : 'Lock'}
+        </button>
+      </>
+    );
+  };
+
   return (
     <div className="inventory-root">
       {/* Top Header / View Switcher */}
@@ -120,7 +179,7 @@ export function InventoryPanel({
           className={`inv-tab-btn ${activeTab === 'wallet' ? 'active' : ''}`}
           onClick={() => setActiveTab('wallet')}
         >
-          💳 Physical Wallet (${getWalletCashTotal(dev.wallet, 'USD').toFixed(2)})
+          💳 Physical Wallet ({walletCashSummary(dev.wallet)})
           {dev.wallet.possession === 'lost' && <span className="tab-badge danger" style={{ marginLeft: '6px' }}>LOST</span>}
         </button>
         <button
@@ -152,6 +211,15 @@ export function InventoryPanel({
           </button>
         )}
       </div>
+
+      {error && (
+        <div className="wallet-warning-box inventory-error-bar" role="alert">
+          <span>{error}</span>
+          <button type="button" className="item-btn" onClick={() => setError(null)} aria-label="Dismiss">
+            ✕
+          </button>
+        </div>
+      )}
 
       {activeTab === 'wallet' ? (
         <PhysicalWalletView characterName={characterName} dev={dev} onTransition={onTransition} />
@@ -197,6 +265,8 @@ export function InventoryPanel({
               )}
 
               <div className="device-controls-row">
+                {deviceWhere('phone')}
+                {devicePowerLock('phone')}
                 <label>
                   Simulate / Set Screen Condition:
                   <select
@@ -275,32 +345,8 @@ export function InventoryPanel({
                   )}
 
                   <div className="device-controls-row">
-                    <button
-                      type="button"
-                      className="item-btn"
-                      onClick={() =>
-                        onTransition({
-                          type: 'set-device-power',
-                          device: 'laptop',
-                          power: dev.devices.laptop.power === 'on' ? 'off' : 'on',
-                        })
-                      }
-                    >
-                      Power: {dev.devices.laptop.power === 'on' ? 'Turn Off' : 'Turn On'}
-                    </button>
-                    <button
-                      type="button"
-                      className="item-btn"
-                      onClick={() =>
-                        onTransition({
-                          type: 'set-device-lock',
-                          device: 'laptop',
-                          locked: !dev.devices.laptop.locked,
-                        })
-                      }
-                    >
-                      Lock: {dev.devices.laptop.locked ? 'Unlock' : 'Lock'}
-                    </button>
+                    {deviceWhere('laptop')}
+                    {devicePowerLock('laptop')}
                     <label>
                       Condition:
                       <select
@@ -490,7 +536,7 @@ export function InventoryPanel({
               </div>
               <div className="device-card-status">
                 <span className="wallet-cash-chip">
-                  ${getWalletCashTotal(dev.wallet, 'USD').toFixed(2)} USD • {dev.wallet.cards.length} Card(s)
+                  {walletCashSummary(dev.wallet)} • {dev.wallet.cards.length} Card(s)
                 </span>
               </div>
             </div>
@@ -508,59 +554,7 @@ export function InventoryPanel({
             ) : (
               <div className="inventory-items-grid">
                 {carriedItems.map((item) => (
-                  <div key={item.id} className="inventory-item-card">
-                    <div className="item-card-main">
-                      <span className="item-kind-tag">{item.kind}</span>
-                      <strong className="item-name">
-                        {item.name}
-                        {typeof item.quantity === 'number' && item.quantity > 1 ? ` (×${item.quantity})` : ''}
-                      </strong>
-                      {item.notes && <p className="item-notes">{item.notes}</p>}
-                    </div>
-                    <div className="item-card-actions">
-                      {item.kind === 'consumable' && (
-                        <button
-                          type="button"
-                          className="item-btn use"
-                          onClick={() => onTransition({ type: 'consume-item', itemId: item.id, quantity: 1 })}
-                          title="Use / consume 1"
-                        >
-                          Use
-                        </button>
-                      )}
-                      {dev.containers.length > 0 && (
-                        <select
-                          className="item-store-select"
-                          value=""
-                          onChange={(e) => {
-                            if (e.target.value) {
-                              onTransition({
-                                type: 'move-item',
-                                itemId: item.id,
-                                location: { type: 'container', containerId: e.target.value },
-                              });
-                            }
-                          }}
-                          aria-label={`Put ${item.name} in container`}
-                        >
-                          <option value="">Put in bag…</option>
-                          {dev.containers.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      <button
-                        type="button"
-                        className="item-btn drop"
-                        onClick={() => onTransition({ type: 'remove-item', itemId: item.id })}
-                        title="Discard / drop item"
-                      >
-                        Drop
-                      </button>
-                    </div>
-                  </div>
+                  <InventoryItemCard key={item.id} item={item} dev={dev} onTransition={onTransition} />
                 ))}
               </div>
             )}
@@ -589,19 +583,29 @@ export function InventoryPanel({
                           {container.carried ? '✅ Carried with you' : '❌ Left behind / Not carried'}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="container-toggle-carry-btn"
-                        onClick={() =>
-                          onTransition({
-                            type: 'set-container-carried',
-                            containerId: container.id,
-                            carried: !container.carried,
-                          })
-                        }
-                      >
-                        {container.carried ? 'Leave Behind' : 'Pick Up'}
-                      </button>
+                      <span className="container-header-actions">
+                        <button
+                          type="button"
+                          className="container-toggle-carry-btn"
+                          onClick={() =>
+                            onTransition({
+                              type: 'set-container-carried',
+                              containerId: container.id,
+                              carried: !container.carried,
+                            })
+                          }
+                        >
+                          {container.carried ? 'Leave Behind' : 'Pick Up'}
+                        </button>
+                        <button
+                          type="button"
+                          className="container-toggle-carry-btn"
+                          onClick={() => onTransition({ type: 'remove-container', containerId: container.id })}
+                          title="Remove this bag (it must be empty)"
+                        >
+                          Remove
+                        </button>
+                      </span>
                     </div>
                     <div className="container-contents">
                       {holdsWallet && (
@@ -614,25 +618,13 @@ export function InventoryPanel({
                           <span>{k === 'laptop' ? '💻' : '📱'} {dev.devices[k].label}</span>
                         </div>
                       ))}
-                      {items.map((i) => (
-                        <div key={i.id} className="contained-item-row">
-                          <span>{i.name}{i.quantity && i.quantity > 1 ? ` (×${i.quantity})` : ''}</span>
-                          <button
-                            type="button"
-                            className="item-take-out-btn"
-                            onClick={() =>
-                              onTransition({
-                                type: 'move-item',
-                                itemId: i.id,
-                                location: { type: 'carried' },
-                              })
-                            }
-                            title="Take out of container into hands/pocket"
-                          >
-                            Take out
-                          </button>
+                      {items.length > 0 && (
+                        <div className="inventory-items-grid">
+                          {items.map((i) => (
+                            <InventoryItemCard key={i.id} item={i} dev={dev} onTransition={onTransition} />
+                          ))}
                         </div>
-                      ))}
+                      )}
                       {!holdsWallet && devices.length === 0 && items.length === 0 && (
                         <span className="container-empty-msg">Container is empty</span>
                       )}
@@ -657,15 +649,27 @@ export function InventoryPanel({
                       {dev.whereabouts.placeId === place.id && (
                         <span className="place-current-badge">You are here</span>
                       )}
+                      <button
+                        type="button"
+                        className="container-toggle-carry-btn"
+                        onClick={() => onTransition({ type: 'remove-place', placeId: place.id })}
+                        title="Remove this place (nothing may be left there)"
+                      >
+                        Remove
+                      </button>
                     </div>
                     <div className="place-contents">
                       {holdsWallet && <div>💳 {dev.wallet.label}</div>}
                       {devices.map((k) => (
                         <div key={k}>{k === 'laptop' ? '💻' : '📱'} {dev.devices[k].label}</div>
                       ))}
-                      {items.map((i) => (
-                        <div key={i.id}>{i.name}</div>
-                      ))}
+                      {items.length > 0 && (
+                        <div className="inventory-items-grid">
+                          {items.map((i) => (
+                            <InventoryItemCard key={i.id} item={i} dev={dev} onTransition={onTransition} />
+                          ))}
+                        </div>
+                      )}
                       {!holdsWallet && devices.length === 0 && items.length === 0 && (
                         <span className="laptop-muted">No items stored here</span>
                       )}
@@ -684,22 +688,7 @@ export function InventoryPanel({
               </h4>
               <div className="inventory-items-grid">
                 {lostItems.map((item) => (
-                  <div key={item.id} className="inventory-item-card is-lost">
-                    <strong>{item.name}</strong>
-                    <button
-                      type="button"
-                      className="item-btn"
-                      onClick={() =>
-                        onTransition({
-                          type: 'move-item',
-                          itemId: item.id,
-                          location: { type: 'carried' },
-                        })
-                      }
-                    >
-                      Recover / Found
-                    </button>
-                  </div>
+                  <InventoryItemCard key={item.id} item={item} dev={dev} onTransition={onTransition} />
                 ))}
               </div>
             </section>
@@ -754,6 +743,13 @@ export function InventoryPanel({
                         aria-label="Quantity"
                       />
                     </div>
+                    <input
+                      type="text"
+                      placeholder="Notes (optional)"
+                      value={itemNotes}
+                      onChange={(e) => setItemNotes(e.target.value)}
+                      aria-label="Item notes"
+                    />
                     <button type="submit" className="inventory-action-btn primary">
                       Add to Inventory
                     </button>

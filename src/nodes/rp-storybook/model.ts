@@ -439,6 +439,41 @@ export function nextStorybookCharacterImageId(
   return nextId;
 }
 
+/**
+ * Append one already-normalized JPEG to a character's gallery under the next free
+ * image id. Ids are unique across the whole Storybook, like uploaded images.
+ */
+export function withAddedStorybookCharacterImage(
+  storybook: RpStorybook,
+  characterId: string,
+  image: Pick<RpStorybookCharacterImage, 'dataUrl' | 'size' | 'width' | 'height'>,
+  description: string,
+): RpStorybook {
+  const character = storybook.characters.find((entry) => entry.id === characterId);
+  if (!character) throw new Error('That Storybook character no longer exists.');
+  const reserved = new Set(storybook.characters.flatMap((entry) => entry.images.map((stored) => stored.id)));
+  const id = nextStorybookCharacterImageId(
+    storybookCharacterImageOwnerIdBase(character.name, character.id),
+    character.images,
+    reserved,
+  );
+  const added: RpStorybookCharacterImage = {
+    id,
+    name: id,
+    mimeType: 'image/jpeg',
+    size: image.size,
+    dataUrl: image.dataUrl,
+    width: image.width,
+    height: image.height,
+    description: description.trim(),
+  };
+  return {
+    ...storybook,
+    characters: storybook.characters.map((entry) =>
+      entry.id === characterId ? { ...entry, images: [...entry.images, added] } : entry),
+  };
+}
+
 function normalizedStorybookCharacterImageId(
   value: unknown,
   ownerBase: string,

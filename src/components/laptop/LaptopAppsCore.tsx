@@ -1,81 +1,120 @@
 import { useState } from 'react';
-import { useLaptopAppData, type LaptopContext } from './laptopFramework';
+import {
+  emptyBrowser,
+  emptyCalendar,
+  emptyDocs,
+  emptyMail,
+  laptopId,
+  parseBrowserPage,
+  parseJsonObject,
+  type BrowserData,
+  type CalendarData,
+  type DocFile,
+  type DocsData,
+  type MailData,
+  type MailMessage,
+} from '../../devices/laptopData';
+import { laptopToday, useLaptopAppData, type LaptopContext } from './laptopFramework';
+import { DraftField } from './laptopWidgets';
+
+function LaptopError({ text, onClose }: { text: string; onClose: () => void }) {
+  return (
+    <p className="laptop-error" role="alert">
+      {text} <button type="button" onClick={onClose} aria-label="Dismiss">×</button>
+    </p>
+  );
+}
 
 // ---------- Browser ----------
 
-type BrowserData = { page: string; history: string[] };
-
-const browserPages: Record<string, { title: string; body: string[] }> = {
-  'local://start': {
-    title: 'Start',
-    body: ['Welcome to the local net.', 'Bookmarks: city transit map, noodle reviews, night market stalls.'],
-  },
-  'local://transit': {
-    title: 'City Transit Map',
-    body: ['Line 1 (Red): Harbor \u2014 Old Town \u2014 Market \u2014 University.', 'Line 2 (Blue): Airport \u2014 Stadium \u2014 Riverside.', 'Night bus N4 runs hourly after midnight.'],
-  },
-  'local://noodles': {
-    title: 'Noodle Reviews',
-    body: ['\u201cBakmi Gang Kecil\u201d \u2014 4.8 stars, 2,140 reviews.', '\u201cMie Ayam Terminal\u201d \u2014 4.5 stars. Cash only.', 'New: midnight ramen cart near the harbor gate.'],
-  },
-  'local://market': {
-    title: 'Night Market Stalls',
-    body: ['Stall 12: second-hand lenses and film rolls.', 'Stall 27: phone repair, screen replacement while you wait.', 'Stall 33: closed until further notice.'],
-  },
-  'local://weather': {
-    title: 'Weather',
-    body: ['Tonight: overcast, 26\u00B0C, light rain after 1 AM.', 'Tomorrow: humid, scattered storms in the afternoon.'],
-  },
-};
-
-function seedBrowser(): BrowserData {
-  return { page: 'local://start', history: ['local://start'] };
-}
-
 export function BrowserApp({ ctx }: { ctx: LaptopContext }) {
-  const [data, setData] = useLaptopAppData<BrowserData>(ctx, 'browser', seedBrowser);
+  const [data, update] = useLaptopAppData<BrowserData>(ctx, 'browser', emptyBrowser);
   const [address, setAddress] = useState(data.page);
-  const page = browserPages[data.page] ?? browserPages['local://start'];
-  const navigate = (url: string) => {
-    const target = browserPages[url] ? url : 'local://start';
-    setAddress(target);
-    setData({ page: target, history: [...data.history, target].slice(-20) });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const page = data.page ? data.pages[data.page] : undefined;
+
+  const visit = (url: string) => update((current) => ({ ...current, page: url, history: [...current.history, url].slice(-20) }));
+  const navigate = async (raw: string) => {
+    const url = raw.trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
+    if (!url) return;
+    setAddress(url);
+    setError('');
+    if (data.pages[url]) return visit(url);
+    if (!ctx.complete) return setError('Connect a text model to browse pages.');
+    setLoading(true);
+    try {
+      const reply = await ctx.complete('Laptop browser page', `Write the web page at "${url}" as it exists in the world of the roleplay character "${ctx.characterName}".
+Character: ${ctx.characterInfo || '(no details)'}
+Return ONLY JSON: {"title": "page title", "body": ["paragraph", "..."], "links": ["other.address", "..."]}
+3-6 short paragraphs, up to 4 links to other pages in the same world. Fictional, no real people or real sites.`);
+      const parsed = parseBrowserPage(parseJsonObject(reply));
+      if (!parsed) throw new Error('The page came back unreadable.');
+      update((current) => ({ ...current, page: url, history: [...current.history, url].slice(-20), pages: { ...current.pages, [url]: parsed } }));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setLoading(false);
+    }
   };
+  const bookmarked = data.bookmarks.some((mark) => mark.url === data.page);
+
   return (
     <div className="laptop-app">
-      <form
-        className="laptop-browser-bar"
-        onSubmit={(event) => {
-          event.preventDefault();
-          navigate(address.trim() || 'local://start');
-        }}
-      >
+      <form className="laptop-browser-bar" onSubmit={(event) => { event.preventDefault(); void navigate(address); }}>
         <button
           type="button"
           onClick={() => {
             const back = data.history[data.history.length - 2];
-            if (back) navigate(back);
+            if (back) update((current) => ({ ...current, page: back, history: current.history.slice(0, -1) }));
+            if (back) setAddress(back);
           }}
           disabled={data.history.length < 2}
           aria-label="Back"
         >
-          {'\u2190'}
+          ←
         </button>
-        <input value={address} onChange={(event) => setAddress(event.target.value)} aria-label="Address" spellCheck={false} />
-        <button type="submit">Go</button>
-      </form>
-      <div className="laptop-browser-bookmarks">
-        {Object.keys(browserPages).map((url) => (
-          <button key={url} type="button" onClick={() => navigate(url)}>
-            {(browserPages[url]?.title ?? url).split(' ')[0]}
+        <input value={address} onChange={(event) => setAddress(event.target.value)} aria-label="Address" placeholder="Type an address…" spellCheck={false} />
+        <button type="submit" disabled={loading}>{loading ? '…' : 'Go'}</button>
+        {page && (
+          <button
+            type="button"
+            aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark'}
+            onClick={() => update((current) => ({
+              ...current,
+              bookmarks: bookmarked
+                ? current.bookmarks.filter((mark) => mark.url !== current.page)
+                : [...current.bookmarks, { url: current.page, title: page.title }],
+            }))}
+          >
+            {bookmarked ? '★' : '☆'}
           </button>
-        ))}
-      </div>
+        )}
+      </form>
+      {data.bookmarks.length > 0 && (
+        <div className="laptop-browser-bookmarks">
+          {data.bookmarks.map((mark) => (
+            <button key={mark.url} type="button" onClick={() => { void navigate(mark.url); }} title={mark.url}>{mark.title}</button>
+          ))}
+        </div>
+      )}
+      {error && <LaptopError text={error} onClose={() => setError('')} />}
       <div className="laptop-browser-page">
-        <h4>{page.title}</h4>
-        {page.body.map((line, index) => (
-          <p key={index}>{line}</p>
-        ))}
+        {loading ? (
+          <p className="laptop-muted">Loading {address}…</p>
+        ) : page ? (
+          <>
+            <h4>{page.title}</h4>
+            {page.body.map((line, index) => <p key={index}>{line}</p>)}
+            {page.links && page.links.length > 0 && (
+              <div className="laptop-row">
+                {page.links.map((link) => <button key={link} type="button" onClick={() => { void navigate(link); }}>{link}</button>)}
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="laptop-muted">Type an address to open a page in {ctx.characterName}&apos;s world.</p>
+        )}
       </div>
     </div>
   );
@@ -83,31 +122,45 @@ export function BrowserApp({ ctx }: { ctx: LaptopContext }) {
 
 // ---------- Mail ----------
 
-type MailMessage = { id: string; from: string; subject: string; body: string; read: boolean; folder: 'inbox' | 'sent' };
-type MailData = { messages: MailMessage[] };
-
-function seedMail(name: string): MailData {
-  return {
-    messages: [
-      { id: 'm1', from: 'landlady@rumah.example', subject: 'Rent due Friday', body: `Hi ${name},\n\nJust a reminder that rent is due Friday. Drop it at the stall or transfer like last time.\n\n\u2014 Bu RT`, read: false, folder: 'inbox' },
-      { id: 'm2', from: 'transit@city.example', subject: 'Night bus N4 detour', body: 'Heads up: the N4 night bus detours around the harbor road all week. Plan accordingly.', read: false, folder: 'inbox' },
-    ],
-  };
-}
-
 export function MailApp({ ctx }: { ctx: LaptopContext }) {
-  const [data, setData] = useLaptopAppData<MailData>(ctx, 'mail', () => seedMail(ctx.characterName));
+  const [data, update] = useLaptopAppData<MailData>(ctx, 'mail', emptyMail);
   const [openId, setOpenId] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
   const [to, setTo] = useState('');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+  const [waiting, setWaiting] = useState(false);
+  const [error, setError] = useState('');
   const inbox = data.messages.filter((message) => message.folder === 'inbox');
   const sent = data.messages.filter((message) => message.folder === 'sent');
   const open = data.messages.find((message) => message.id === openId) ?? null;
-  const markRead = (id: string) => {
-    setData({ messages: data.messages.map((message) => (message.id === id ? { ...message, read: true } : message)) });
+
+  const requestReply = async (message: MailMessage) => {
+    if (!ctx.complete) return;
+    setWaiting(true);
+    try {
+      const thread = data.messages
+        .filter((entry) => entry.from === message.from)
+        .slice(-4)
+        .map((entry) => `${entry.folder === 'sent' ? ctx.characterName : entry.from}: ${entry.subject}\n${entry.body}`)
+        .join('\n---\n');
+      const reply = await ctx.complete('Laptop mail reply', `You are "${message.from}", answering an email from ${ctx.characterName} in a roleplay story.
+About ${ctx.characterName}: ${ctx.characterInfo || '(no details)'}
+Earlier emails:
+${thread}
+Write the reply email body only, in character, under 120 words. No subject line, no quoting.`);
+      const text = reply.trim();
+      if (!text) throw new Error('The reply came back empty.');
+      update((current) => ({
+        messages: [...current.messages, { id: laptopId('m'), from: message.from, subject: `Re: ${message.subject}`, body: text, read: false, folder: 'inbox' }],
+      }));
+    } catch (failure) {
+      setError(`No reply from ${message.from}: ${failure instanceof Error ? failure.message : String(failure)}`);
+    } finally {
+      setWaiting(false);
+    }
   };
+
   return (
     <div className="laptop-app laptop-mail">
       <div className="laptop-mail-list">
@@ -115,65 +168,76 @@ export function MailApp({ ctx }: { ctx: LaptopContext }) {
           Compose
         </button>
         <h5>Inbox ({inbox.filter((message) => !message.read).length} unread)</h5>
-        {inbox.map((message) => (
+        {inbox.length === 0 && <p className="laptop-muted">No mail yet.</p>}
+        {[...inbox].reverse().map((message) => (
           <button
             key={message.id}
             type="button"
-            className={`laptop-mail-row${message.read ? '' : ' unread'}`}
-            onClick={() => { setOpenId(message.id); setComposing(false); markRead(message.id); }}
+            className={`laptop-mail-row${message.read ? '' : ' unread'}${message.id === openId ? ' active' : ''}`}
+            onClick={() => {
+              setOpenId(message.id);
+              setComposing(false);
+              if (!message.read) update((current) => ({ messages: current.messages.map((entry) => (entry.id === message.id ? { ...entry, read: true } : entry)) }));
+            }}
           >
             <span className="laptop-mail-from">{message.from}</span>
             <span className="laptop-mail-subject">{message.subject}</span>
           </button>
         ))}
-        <h5>Sent</h5>
-        {sent.map((message) => (
-          <button
-            key={message.id}
-            type="button"
-            className="laptop-mail-row"
-            onClick={() => { setOpenId(message.id); setComposing(false); }}
-          >
+        {sent.length > 0 && <h5>Sent</h5>}
+        {[...sent].reverse().map((message) => (
+          <button key={message.id} type="button" className={`laptop-mail-row${message.id === openId ? ' active' : ''}`} onClick={() => { setOpenId(message.id); setComposing(false); }}>
             <span className="laptop-mail-from">To: {message.from}</span>
             <span className="laptop-mail-subject">{message.subject}</span>
           </button>
         ))}
       </div>
       <div className="laptop-mail-read">
+        {error && <LaptopError text={error} onClose={() => setError('')} />}
+        {waiting && <p className="laptop-muted">Waiting for a reply…</p>}
         {composing ? (
           <form
             onSubmit={(event) => {
               event.preventDefault();
               if (!to.trim() || !body.trim()) return;
-              const message: MailMessage = {
-                id: `m-${Date.now().toString(36)}`,
-                from: to.trim(),
-                subject: subject.trim() || '(no subject)',
-                body: body.trim(),
-                read: true,
-                folder: 'sent',
-              };
-              setData({ messages: [...data.messages, message] });
+              const message: MailMessage = { id: laptopId('m'), from: to.trim(), subject: subject.trim() || '(no subject)', body: body.trim(), read: true, folder: 'sent' };
+              update((current) => ({ messages: [...current.messages, message] }));
               setComposing(false);
               setTo('');
               setSubject('');
               setBody('');
               setOpenId(message.id);
+              void requestReply(message);
             }}
           >
             <input value={to} onChange={(event) => setTo(event.target.value)} placeholder="To" aria-label="To" />
             <input value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="Subject" aria-label="Subject" />
-            <textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder="Write a message\u2026" rows={8} aria-label="Body" />
+            <textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder="Write a message…" rows={8} aria-label="Body" />
             <div className="laptop-row">
               <button type="submit" className="laptop-primary">Send</button>
               <button type="button" onClick={() => setComposing(false)}>Discard</button>
             </div>
+            {!ctx.complete && <p className="laptop-muted">Connect a text model to get replies.</p>}
           </form>
         ) : open ? (
           <>
             <h4>{open.subject}</h4>
-            <p className="laptop-muted">From: {open.from}</p>
+            <p className="laptop-muted">{open.folder === 'sent' ? 'To' : 'From'}: {open.from}</p>
             <p className="laptop-pre">{open.body}</p>
+            <div className="laptop-row">
+              {open.folder === 'inbox' && (
+                <button type="button" onClick={() => { setTo(open.from); setSubject(open.subject.startsWith('Re:') ? open.subject : `Re: ${open.subject}`); setBody(''); setComposing(true); }}>
+                  Reply
+                </button>
+              )}
+              <button
+                type="button"
+                className="laptop-danger"
+                onClick={() => { update((current) => ({ messages: current.messages.filter((entry) => entry.id !== open.id) })); setOpenId(null); }}
+              >
+                Delete
+              </button>
+            </div>
           </>
         ) : (
           <p className="laptop-muted">Select a message to read it.</p>
@@ -185,22 +249,31 @@ export function MailApp({ ctx }: { ctx: LaptopContext }) {
 
 // ---------- Calendar ----------
 
-type CalEvent = { id: string; date: string; title: string };
-type CalendarData = { events: CalEvent[] };
-
-function seedCalendar(): CalendarData {
-  return {
-    events: [
-      { id: 'c1', date: new Date().toISOString().slice(0, 10), title: 'Night market \u2014 stall 27 screen repair' },
-    ],
-  };
-}
-
 export function CalendarApp({ ctx }: { ctx: LaptopContext }) {
-  const [data, setData] = useLaptopAppData<CalendarData>(ctx, 'calendar', seedCalendar);
+  const [data, update] = useLaptopAppData<CalendarData>(ctx, 'calendar', emptyCalendar);
+  const today = laptopToday(ctx);
   const [title, setTitle] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const sorted = [...data.events].sort((a, b) => a.date.localeCompare(b.date));
+  const [date, setDate] = useState(today);
+  const [time, setTime] = useState('');
+  const [story, setStory] = useState(!!ctx.onAddRpEvent);
+  type Row = { key: string; date: string; label: string; story: boolean; remove?: () => void };
+  const rows: Row[] = [
+    ...data.events.map((item) => ({
+      key: item.id,
+      date: item.date,
+      label: item.title,
+      story: false,
+      remove: () => update((current) => ({ events: current.events.filter((entry) => entry.id !== item.id) })),
+    })),
+    ...ctx.rpEvents.map((event) => ({
+      key: event.id,
+      date: event.scheduledAt?.replace('T', ' ') ?? 'unscheduled',
+      label: event.title,
+      story: true,
+      remove: ctx.onCancelRpEvent ? () => ctx.onCancelRpEvent?.(event.id) : undefined,
+    })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+
   return (
     <div className="laptop-app">
       <form
@@ -208,29 +281,38 @@ export function CalendarApp({ ctx }: { ctx: LaptopContext }) {
         onSubmit={(event) => {
           event.preventDefault();
           if (!title.trim() || !date) return;
-          setData({ events: [...data.events, { id: `c-${Date.now().toString(36)}`, date, title: title.trim() }] });
+          if (story && ctx.onAddRpEvent) {
+            ctx.onAddRpEvent(title.trim(), `${date}T${time || '09:00'}`);
+          } else {
+            update((current) => ({ events: [...current.events, { id: laptopId('c'), date: time ? `${date} ${time}` : date, title: title.trim() }] }));
+          }
           setTitle('');
         }}
       >
         <input type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-label="Date" />
-        <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="New event\u2026" aria-label="Event title" />
+        <input type="time" value={time} onChange={(event) => setTime(event.target.value)} aria-label="Time" />
+        <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="New event…" aria-label="Event title" />
+        {ctx.onAddRpEvent && (
+          <label className="laptop-check">
+            <input type="checkbox" checked={story} onChange={(event) => setStory(event.target.checked)} /> Story event
+          </label>
+        )}
         <button type="submit" className="laptop-primary">Add</button>
       </form>
+      <p className="laptop-muted">Today: {today}. Story events are shared with the Events panel and the story.</p>
       <ul className="laptop-list">
-        {sorted.map((item) => (
-          <li key={item.id}>
-            <span className="laptop-muted">{item.date}</span> \u2014 {item.title}
-            <button
-              type="button"
-              className="laptop-danger"
-              onClick={() => setData({ events: data.events.filter((entry) => entry.id !== item.id) })}
-              aria-label={`Delete ${item.title}`}
-            >
-              {'\u00D7'}
-            </button>
+        {rows.map((row) => (
+          <li key={row.key} className={row.date.slice(0, 10) < today ? 'laptop-past' : ''}>
+            <span className="laptop-muted">{row.date}</span> — {row.label}
+            {row.story && <span className="laptop-tag">story</span>}
+            {row.remove && (
+              <button type="button" className="laptop-danger" onClick={row.remove} aria-label={row.story ? `Cancel ${row.label}` : `Delete ${row.label}`}>
+                ×
+              </button>
+            )}
           </li>
         ))}
-        {sorted.length === 0 && <li className="laptop-muted">No events yet.</li>}
+        {rows.length === 0 && <li className="laptop-muted">No events yet.</li>}
       </ul>
     </div>
   );
@@ -238,17 +320,8 @@ export function CalendarApp({ ctx }: { ctx: LaptopContext }) {
 
 // ---------- Documents ----------
 
-type DocFile = { id: string; title: string; body: string; updatedAt: string };
-type DocsData = { files: DocFile[] };
-
-function seedDocs(): DocsData {
-  return {
-    files: [{ id: 'd1', title: 'Shopping list.txt', body: 'Rice\nEggs\nPhone credit\nUmbrella', updatedAt: new Date().toISOString() }],
-  };
-}
-
 export function DocsApp({ ctx }: { ctx: LaptopContext }) {
-  const [data, setData] = useLaptopAppData<DocsData>(ctx, 'docs', seedDocs);
+  const [data, update] = useLaptopAppData<DocsData>(ctx, 'docs', emptyDocs);
   const [openId, setOpenId] = useState<string | null>(data.files[0]?.id ?? null);
   const [title, setTitle] = useState('');
   const open = data.files.find((file) => file.id === openId) ?? null;
@@ -260,22 +333,18 @@ export function DocsApp({ ctx }: { ctx: LaptopContext }) {
           onSubmit={(event) => {
             event.preventDefault();
             if (!title.trim()) return;
-            const file: DocFile = { id: `d-${Date.now().toString(36)}`, title: title.trim(), body: '', updatedAt: new Date().toISOString() };
-            setData({ files: [...data.files, file] });
+            const file: DocFile = { id: laptopId('d'), title: title.trim(), body: '', updatedAt: new Date().toISOString() };
+            update((current) => ({ files: [...current.files, file] }));
             setOpenId(file.id);
             setTitle('');
           }}
         >
-          <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="New document\u2026" aria-label="Document title" />
+          <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="New document…" aria-label="Document title" />
           <button type="submit" className="laptop-primary">+</button>
         </form>
+        {data.files.length === 0 && <p className="laptop-muted">No documents yet.</p>}
         {data.files.map((file) => (
-          <button
-            key={file.id}
-            type="button"
-            className={`laptop-mail-row${file.id === openId ? ' active' : ''}`}
-            onClick={() => setOpenId(file.id)}
-          >
+          <button key={file.id} type="button" className={`laptop-mail-row${file.id === openId ? ' active' : ''}`} onClick={() => setOpenId(file.id)}>
             <span className="laptop-mail-subject">{file.title}</span>
           </button>
         ))}
@@ -288,28 +357,22 @@ export function DocsApp({ ctx }: { ctx: LaptopContext }) {
               <button
                 type="button"
                 className="laptop-danger"
-                onClick={() => {
-                  setData({ files: data.files.filter((file) => file.id !== open.id) });
-                  setOpenId(null);
-                }}
+                onClick={() => { update((current) => ({ files: current.files.filter((file) => file.id !== open.id) })); setOpenId(null); }}
               >
                 Delete
               </button>
             </div>
-            <textarea
+            <DraftField
+              key={open.id}
+              multiline
               value={open.body}
               rows={14}
               aria-label="Document body"
-              onChange={(event) => {
-                const body = event.target.value;
-                setData({
-                  files: data.files.map((file) =>
-                    file.id === open.id ? { ...file, body, updatedAt: new Date().toISOString() } : file,
-                  ),
-                });
-              }}
+              onCommit={(body) => update((current) => ({
+                files: current.files.map((file) => (file.id === open.id ? { ...file, body, updatedAt: new Date().toISOString() } : file)),
+              }))}
             />
-            <p className="laptop-muted">Saved automatically \u00B7 {open.updatedAt.slice(0, 16).replace('T', ' ')}</p>
+            <p className="laptop-muted">Saved automatically · {new Date(open.updatedAt).toLocaleString()}</p>
           </>
         ) : (
           <p className="laptop-muted">Select a document to edit it.</p>

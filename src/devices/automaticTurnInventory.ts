@@ -1,7 +1,10 @@
 import type { NodeLlmApi } from '../llm/NodeLlmApi';
 import {
   applyDeviceTransition,
+  beginTurnInventory,
+  formatCharacterDevicesForPrompt,
   getWalletCashTotal,
+  revertTurnInventory,
   hasSufficientCash,
   resolveDeviceAccess,
   resolveWalletAccess,
@@ -10,6 +13,7 @@ import {
   type DisplayCondition,
   type ItemKind,
 } from './deviceInventory';
+import { applyLaptopStoryEvent, type LaptopStoryEvent } from './laptopData';
 
 export interface ProposedInventoryEvent {
   type:
@@ -26,8 +30,16 @@ export interface ProposedInventoryEvent {
     | 'damage-device'
     | 'repair-device'
     | 'set-whereabouts'
-    | 'unlock-nightshift';
+    | 'unlock-nightshift'
+    | LaptopStoryEvent['type'];
   name?: string;
+  /** Laptop events: sender/handle, subject, text, forum board, thread or file title, secret vault document. */
+  from?: string;
+  subject?: string;
+  body?: string;
+  board?: string;
+  title?: string;
+  vault?: boolean;
   kind?: ItemKind;
   quantity?: number;
   amount?: number;
@@ -50,6 +62,8 @@ export interface TurnInventoryContext {
   characterId: string;
   characterName: string;
   currentDev: CharacterDevices;
+  /** Latest state, read after the model answers so edits made meanwhile are kept. Defaults to currentDev. */
+  getCurrentDev?: () => CharacterDevices;
   nodeLlm?: NodeLlmApi;
   connectionId?: string;
   notifySystem?: (level: 'info' | 'warning' | 'error', text: string) => void;
@@ -260,9 +274,14 @@ export function extractProposedEventsHeuristic(
 function buildTurnExtractionPrompt(
   characterName: string,
   outputText: string,
-  inputText?: string,
+  inputText: string | undefined,
+  currentDev: CharacterDevices,
 ): string {
+  const current = formatCharacterDevicesForPrompt(characterName, currentDev);
   return `You are an RP state analysis engine. Identify ONLY concrete, firmly established physical inventory/cash/device events that ACTUALLY occurred in this turn for "${characterName}".
+
+Current state before this turn:
+${current || '(nothing tracked yet)'}
 
 Turn text:
 ${inputText ? `Player/User: ${inputText}\n` : ''}
@@ -273,6 +292,8 @@ Instructions:
 - Only report events that explicitly occurred (items actually picked up/bought/consumed/lost, physical cash actually received or spent, devices damaged or repaired).
 - DO NOT invent or fabricate events. Mentions, thoughts, future plans, or possibilities are NOT events.
 - Physical cash payments/receipts are separate from digital banking transfers.
+- For consume-item and drop-item, use the exact item name from the current state.
+- drop-item means the item is put down or left behind; consume-item means it is used up or given away.
 - Return ONLY valid JSON in this format:
 {
   "events": [
@@ -282,13 +303,40 @@ Instructions:
       "currency": "USD",
       "reason": "meal",
       "name": "Item name",
+      "quantity": 1,
       "kind": "tool" | "document" | "credential" | "consumable" | "keepsake" | "other",
+      "cardName": "Card name (add-card / remove-card)",
+      "cardKind": "debit" | "credit" | "id" | "membership" | "business" | "transit" | "other",
+      "whereabouts": "Place the character is now at (set-whereabouts)",
       "device": "phone" | "laptop",
       "condition": "cracked" | "scratched" | "shattered"
     }
   ]
-}
+}${currentDev.devices.laptop.ownership !== 'none' ? `
+Laptop events (only when the story says something arrives on or is saved to ${characterName}'s laptop):
+- {"type": "laptop-mail", "from": "...", "subject": "...", "body": "..."} an email arrives
+- {"type": "laptop-file", "title": "file name", "body": "contents"} a file is downloaded or saved${currentDev.nightshift.unlocked ? `
+- {"type": "nightshift-dm", "from": "handle", "body": "..."} a NullSignal message arrives on Nightshift
+- {"type": "nightshift-post", "board": "...", "title": "thread title", "author": "handle", "body": "..."} someone posts on a Nightshift forum
+- {"type": "nightshift-archive", "title": "...", "body": "...", "vault": false} a document appears in the Nightshift archive (vault true = secret Vault room)
+- {"type": "ghost-coin", "amount": 50, "reason": "memo"} ghost-coin received (negative amount = paid out)` : ''}` : ''}
 If no physical inventory/cash/device events occurred, return: {"events": []}`;
+}
+
+/**
+ * The item an event names: an exact name match first, reachable items (carried or
+ * in a carried bag) before ones left elsewhere, and a partial match only as a last resort.
+ */
+function findNamedItem(dev: CharacterDevices, rawName: string) {
+  const name = rawName.trim().toLowerCase();
+  if (!name) return undefined;
+  const reachable = (item: CharacterDevices['items'][number]) =>
+    item.location.type === 'carried' ||
+    (item.location.type === 'container' &&
+      dev.containers.some((bag) => bag.carried && item.location.type === 'container' && bag.id === item.location.containerId));
+  const exact = dev.items.filter((item) => item.name.toLowerCase() === name);
+  const partial = dev.items.filter((item) => item.name.toLowerCase().includes(name) || name.includes(item.name.toLowerCase()));
+  return exact.find(reachable) ?? exact[0] ?? partial.find(reachable);
 }
 
 /**
@@ -317,7 +365,8 @@ export function validateAndApplyTurnEvents(
     nextState: CharacterDevices,
     event: ProposedInventoryEvent,
   ): CharacterDevices => {
-    if (nextState === prevState || nextState.log.length === 0) return nextState;
+    // Only stamp an entry this event wrote, never an older unrelated one.
+    if (nextState.log.length === 0 || nextState.log[nextState.log.length - 1] === prevState.log[prevState.log.length - 1]) return nextState;
     const lastIdx = nextState.log.length - 1;
     const lastEntry = nextState.log[lastIdx];
     const updatedEntry = {
@@ -380,43 +429,59 @@ export function validateAndApplyTurnEvents(
       case 'acquire-item': {
         const name = event.name?.trim();
         if (!name) break;
-        // Avoid duplicate items with the same name if already carried
-        const existing = currentDev.items.find(
-          (i) => i.name.toLowerCase() === name.toLowerCase() && i.location.type === 'carried',
-        );
-        if (existing) {
-          // Increase quantity
-          const qty = (existing.quantity ?? 1) + (event.quantity ?? 1);
-          currentDev = {
-            ...currentDev,
-            items: currentDev.items.map((i) => (i.id === existing.id ? { ...i, quantity: qty } : i)),
-          };
-        } else {
-          const res = applyDeviceTransition(currentDev, {
-            type: 'add-item',
-            name,
-            kind: event.kind || 'other',
-            quantity: event.quantity ?? 1,
-            notes: event.reason,
-          });
-          if (!res.error) currentDev = res.state;
-        }
+        // add-item stacks onto a carried item of the same name.
+        const res = applyDeviceTransition(currentDev, {
+          type: 'add-item',
+          name,
+          kind: event.kind || 'other',
+          quantity: event.quantity ?? 1,
+          notes: event.reason,
+        });
+        if (!res.error) currentDev = res.state;
         break;
       }
 
-      case 'consume-item':
-      case 'drop-item': {
-        const name = event.name?.trim().toLowerCase();
-        if (!name) break;
-        const found = currentDev.items.find((i) => i.name.toLowerCase().includes(name));
-        if (found) {
-          const res = applyDeviceTransition(currentDev, {
-            type: 'consume-item',
-            itemId: found.id,
-            quantity: event.quantity ?? 1,
-          });
-          if (!res.error) currentDev = res.state;
+      case 'consume-item': {
+        const found = findNamedItem(currentDev, event.name ?? '');
+        if (!found) {
+          onLog?.(`Inventory: “${event.name ?? ''}” was used up in the story but is not in the inventory.`);
+          break;
         }
+        const res = applyDeviceTransition(currentDev, {
+          type: 'consume-item',
+          itemId: found.id,
+          quantity: event.quantity ?? 1,
+        });
+        if (!res.error) currentDev = res.state;
+        break;
+      }
+
+      case 'drop-item': {
+        const found = findNamedItem(currentDev, event.name ?? '');
+        if (!found) break;
+        const res = applyDeviceTransition(currentDev, { type: 'drop-item', itemId: found.id });
+        if (!res.error) currentDev = res.state;
+        break;
+      }
+
+      case 'remove-card': {
+        const cardName = (event.cardName ?? event.name ?? '').trim().toLowerCase();
+        if (!cardName) break;
+        const cards = currentDev.wallet.cards;
+        const card = cards.find((c) => c.name.toLowerCase() === cardName) ?? cards.find((c) => c.name.toLowerCase().includes(cardName));
+        if (!card) break;
+        const res = applyDeviceTransition(currentDev, { type: 'remove-wallet-card', cardId: card.id });
+        if (!res.error) currentDev = res.state;
+        break;
+      }
+
+      case 'set-whereabouts': {
+        const label = (event.whereabouts ?? event.name ?? '').trim();
+        if (!label) break;
+        // A known place keeps "you are here" and dropping items working; otherwise just the label.
+        const place = currentDev.places.find((p) => p.name.toLowerCase() === label.toLowerCase());
+        const res = applyDeviceTransition(currentDev, { type: 'set-whereabouts', placeId: place?.id ?? null, label });
+        if (!res.error) currentDev = res.state;
         break;
       }
 
@@ -489,6 +554,27 @@ export function validateAndApplyTurnEvents(
         break;
       }
 
+      case 'laptop-mail':
+      case 'laptop-file':
+      case 'nightshift-dm':
+      case 'nightshift-post':
+      case 'nightshift-archive':
+      case 'ghost-coin': {
+        if (currentDev.devices.laptop.ownership === 'none') break;
+        if (event.type !== 'laptop-mail' && event.type !== 'laptop-file' && !currentDev.nightshift.unlocked) break;
+        const text = (value: unknown) => (typeof value === 'string' ? value : '');
+        const laptopEvent: LaptopStoryEvent =
+          event.type === 'laptop-mail' ? { type: event.type, from: text(event.from), subject: text(event.subject), body: text(event.body) }
+          : event.type === 'laptop-file' ? { type: event.type, title: text(event.title) || text(event.name), body: text(event.body) }
+          : event.type === 'nightshift-dm' ? { type: event.type, from: text(event.from), body: text(event.body) }
+          : event.type === 'nightshift-post' ? { type: event.type, board: text(event.board), title: text(event.title), author: text(event.from) || text((event as { author?: unknown }).author), body: text(event.body) }
+          : event.type === 'nightshift-archive' ? { type: event.type, title: text(event.title), body: text(event.body), vault: event.vault === true }
+          : { type: event.type, amount: typeof event.amount === 'number' ? event.amount : 0, memo: text(event.reason) };
+        const laptopApps = applyLaptopStoryEvent(currentDev.laptopApps, laptopEvent, turnId);
+        if (laptopApps !== currentDev.laptopApps) currentDev = { ...currentDev, laptopApps };
+        break;
+      }
+
       case 'unlock-nightshift': {
         const laptopAccess = resolveDeviceAccess(currentDev, 'laptop');
         if (laptopAccess.ok && !currentDev.nightshift.unlocked) {
@@ -520,12 +606,9 @@ export function validateAndApplyTurnEvents(
  * Main entry point: process a completed RP turn for automatic inventory updates.
  */
 export async function processTurnForInventory(ctx: TurnInventoryContext): Promise<CharacterDevices> {
-  const { turnId, outputText, inputText, characterName, currentDev, nodeLlm, connectionId, notifySystem } = ctx;
-
-  // Idempotency check
-  if (turnId && currentDev.appliedTurnIds?.includes(turnId)) {
-    return currentDev;
-  }
+  const { turnId, outputText, inputText, characterName, nodeLlm, connectionId, notifySystem } = ctx;
+  // A turn id seen before means the turn was regenerated: undo what the old reply did first.
+  const promptDev = turnId ? revertTurnInventory(ctx.currentDev, turnId) : ctx.currentDev;
 
   let proposed: ProposedInventoryEvent[] = [];
   // Zero events is also the right answer for a turn with no physical action, so
@@ -536,7 +619,7 @@ export async function processTurnForInventory(ctx: TurnInventoryContext): Promis
   // Attempt structured LLM extraction if LLM is provided and connection exists
   if (nodeLlm && connectionId) {
     try {
-      const prompt = buildTurnExtractionPrompt(characterName, outputText, inputText);
+      const prompt = buildTurnExtractionPrompt(characterName, outputText, inputText, promptDev);
       const completion = await nodeLlm.complete({
         connectionId,
         nodeId: 'inventory-auto-extractor',
@@ -577,6 +660,8 @@ export async function processTurnForInventory(ctx: TurnInventoryContext): Promis
     proposed = extractProposedEventsHeuristic(outputText, characterName);
   }
 
+  const latest = ctx.getCurrentDev?.() ?? ctx.currentDev;
+  const currentDev = turnId ? revertTurnInventory(latest, turnId) : latest;
   if (proposed.length === 0) {
     // Record turn as processed even if no physical events happened
     if (turnId) {
@@ -606,7 +691,8 @@ export async function processTurnForInventory(ctx: TurnInventoryContext): Promis
       : currentDev;
   }
 
-  const updatedDev = validateAndApplyTurnEvents(currentDev, turnId, confident, (msg) => {
+  const startDev = turnId ? beginTurnInventory(currentDev, turnId) : currentDev;
+  const updatedDev = validateAndApplyTurnEvents(startDev, turnId, confident, (msg) => {
     notifySystem?.('warning', msg);
   });
 

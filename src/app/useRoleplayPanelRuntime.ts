@@ -117,6 +117,7 @@ import type {
   TurnRecord,
   WorkflowNode,
   WorkflowNodeData,
+  RpAppointment,
 } from '../types';
 
 export type ChatPanelView = 'chat' | 'phone' | 'laptop' | 'events';
@@ -910,6 +911,29 @@ export function useRoleplayPanelRuntime({
 
   function cancelEvent(eventId: string) {
     closeEvent(eventId, 'cancelled');
+  }
+
+  /** Add an upcoming story event from the laptop Calendar to the first Event Manager. */
+  function addEvent(title: string, scheduledAt: string) {
+    const target = nodesRef.current.find((node) => node.data.nodeType === 'event-manager');
+    if (!target) return;
+    const appointment: RpAppointment = {
+      id: `laptop-${Date.now().toString(36)}`,
+      title,
+      scheduledAt,
+      sourceTurnId: 'laptop',
+      sourceNote: 'Added in the laptop Calendar',
+      status: 'upcoming',
+    };
+    commitNodes(nodesRef.current.map((node) => (node.id === target.id
+      ? {
+        ...node,
+        data: {
+          ...node.data,
+          eventAppointments: normalizeEventAppointments([...(node.data.eventAppointments ?? []), appointment]),
+        } as WorkflowNodeData,
+      }
+      : node)));
   }
 
   const unreadPhoneConversations = useMemo(
@@ -1783,6 +1807,7 @@ export function useRoleplayPanelRuntime({
     setSelectedEventId,
     closeEvent,
     cancelEvent,
+    addEvent,
     unreadPhoneConversations,
     unreadPhoneNotificationCount,
     viewedPhoneHasNotifications,
