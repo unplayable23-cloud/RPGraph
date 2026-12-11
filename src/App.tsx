@@ -106,12 +106,31 @@ import { DeviceScreenWrap } from './components/DeviceDisplayOverlay';
 import { InventoryDialog } from './dialogs/InventoryDialog';
 import { PromptPresetsDialog } from './dialogs/PromptPresetsDialog';
 import { seedPresetFromWorkflowSlot } from './prompts/promptPresets';
-import { processTurnForInventory } from './devices/automaticTurnInventory';
+import { processTurnForCharactersInventoryDetailed } from './devices/automaticTurnInventory';
+import {
+  applyBankCashOperation,
+  cashCounterpartyPattern,
+} from './devices/bankCashLink';
+import {
+  applyMarketplaceBuy,
+  applyMarketplaceSell,
+  buildMarketplaceListingsPrompt,
+  emptyMarketplaceState,
+  parseMarketplaceListingsResponse,
+  type MarketplacePaymentMethod,
+} from './devices/marketplaceData';
+import {
+  applyCryptoBuy,
+  applyCryptoSell,
+  cryptoMarketForTurns,
+  type CryptoSymbol,
+} from './devices/cryptoData';
 import {
   applyDeviceTransition,
   emptyCharacterDevices,
   normalizeCharacterDevices,
   revertTurnInventoryForAll,
+  type CharacterDevices,
   type DeviceTransition,
 } from './devices/deviceInventory';
 import {
@@ -155,7 +174,9 @@ import {
   translationPrompt,
 } from './chat/inputTransforms';
 import {
+  bankTransferHistoryText,
   bankTransferMessages,
+  bankingBalanceForCharacter,
 } from './chat/bankTransfers';
 import {
   socialDirectMessageActor,
@@ -298,11 +319,14 @@ import { latestOutputTurnMessages } from './chat/dialogueVoiceSegments';
 import { WelcomeDialog } from './components/WelcomeDialog';
 import {
   buildNpcPortraitPrompt,
-  detectTurnNpcCandidates,
+  detectTurnNpcAndContacts,
   normalizeCandidateName,
   saveNpcCandidateWithOptionalPortrait,
   type NpcCandidate,
 } from './characters/automaticTurnNpcCapture';
+import { resolveStorySocialFollowProposals } from './characters/storySocialFollows';
+import { linkAcceptedNpcToContacts, resolveStoryContactProposals, unlinkIntroducedNumber } from './characters/storyContacts';
+import { retractStoryContacts } from './characters/messageContacts';
 import { normalizeGeneratedCharacterImage } from './characters/assistantMedia';
 import { imageGenerationCharacterContext } from './chat/imageGenerationAssistant';
 import type { ImageGenerationAssistantDialogProps } from './components/ImageGenerationAssistantDialog';
@@ -422,6 +446,7 @@ import type {
   SocialPostRecord,
   SocialReactionComment,
   SocialThreadActionRecord,
+  TurnRecord,
   MessageVoiceClip,
   OutputActionContextCapacityBar,
   ConnectionPreset,
@@ -891,6 +916,12 @@ function App() {
     setPhoneNotificationSwitchHintSeen,
     defaultCharacterExportDestination,
     setDefaultCharacterExportDestination,
+    autoInventoryEnabled,
+    setAutoInventoryEnabled,
+    autoNpcCaptureEnabled,
+    setAutoNpcCaptureEnabled,
+    autoWhatsUpContactsEnabled,
+    setAutoWhatsUpContactsEnabled,
     modelAssignments,
     setModelAssignments,
   } = useAppSettings();
@@ -921,6 +952,18 @@ function App() {
   const assistantConnectionId = resolveSlotConnectionId(
     modelAssignments,
     assistantsModelSlotKey,
+    llmConnectionIds,
+    modelFallbackConnectionId,
+  );
+  const helperConnectionId = resolveTierConnectionId(
+    modelAssignments,
+    'helper',
+    llmConnectionIds,
+    modelFallbackConnectionId,
+  );
+  const laptopBrowserConnectionId = resolveSlotConnectionId(
+    modelAssignments,
+    'laptop-browser',
     llmConnectionIds,
     modelFallbackConnectionId,
   );
@@ -1325,6 +1368,7 @@ function App() {
     activeTurnCollectorRef,
     appendMessage,
     updateMessage,
+    replaceMessages,
     updateHistoryMessageTimes,
     updatePhoneImageDescriptions,
     removeMessage,
@@ -1335,6 +1379,7 @@ function App() {
     removeTurnCheckpoint,
     commitCollectedTurn,
     commitLocalAppTurn,
+    appendMessageToCommittedTurn,
   } = useTurnRecordState({
     appCharacters: npcParticipants.characters,
     captureNpcMessages: npcParticipants.captureMessages,
@@ -1449,7 +1494,6 @@ function App() {
     socialLikesByAccount,
     setSocialLikesByAccount,
     socialDirectoryUsers,
-    fotogramContactsByCharacter,
     dynamicSocialUsers,
     setDynamicSocialUsers,
     socialConnectionsByCharacter,
@@ -1547,6 +1591,7 @@ function App() {
     smoothChatAutoScrollMinSpeed,
     isRunning,
     commitNodes,
+    replaceMessages,
     notifySystem: (level, message) => notifySystemRef.current(level, message),
   });
   const bigScreenTablet = bigScreenMode && chatPanelView === 'phone';
@@ -1629,11 +1674,16 @@ function App() {
     });
   }, []);
 
-  const handleStartWebServer = useCallback(async (port: number) => {
-    const status = await window.rpgraph?.webServer?.start?.({ port, host: '0.0.0.0' });
+  const handleStartWebServer = useCallback(async (port: number, options?: { rotateToken?: boolean }) => {
+    const status = await window.rpgraph?.webServer?.start?.({ port, host: '0.0.0.0', ...options });
     if (status) {
       setWebServerStatus(status);
-      notifySystem('info', `Web server online: ${status.url}`);
+      notifySystem(
+        'info',
+        options?.rotateToken
+          ? `Web server pairing token reset on ${status.url}`
+          : `Web server online: ${status.url}`,
+      );
     }
   }, [notifySystem]);
 
@@ -1900,15 +1950,31 @@ function App() {
     ? null
     : 'Requires a configured ComfyUI narrator, OpenRouter TTS, or Google Gemini TTS provider.';
 
+  const sessionEpochRef = useRef(0);
+  // Newest inventory extraction per turn; a regenerated turn keeps its id, so the id alone cannot spot a stale reply.
+  // The post-turn analysis finishes renders later; it must compare against the follows of that moment.
+  const socialConnectionsRef = useRef(socialConnectionsByCharacter);
   useEffect(() => {
-    return window.rpgraph.onWindowCleanupBeforeClose(async () => {
-      try {
-        await unloadAllProviderModelsForClose();
-      } finally {
-        await window.rpgraph.finishWindowCloseCleanup();
-      }
-    });
-  }, [unloadAllProviderModelsForClose]);
+    socialConnectionsRef.current = socialConnectionsByCharacter;
+  }, [socialConnectionsByCharacter]);
+  const inventoryRequestsRef = useRef(new Map<string, symbol>());
+  const [sessionDirtyRevision, setSessionDirtyRevision] = useState(0);
+  const sessionDirtyRevisionRef = useRef(0);
+  const [lastSavedRevision, setLastSavedRevision] = useState(0);
+  const lastSavedRevisionRef = useRef(0);
+  const lastRecoveryFlushedRevisionRef = useRef(0);
+  const bumpSessionDirty = useCallback(() => {
+    const next = sessionDirtyRevisionRef.current + 1;
+    sessionDirtyRevisionRef.current = next;
+    setSessionDirtyRevision(next);
+  }, []);
+  const markSessionClean = useCallback(() => {
+    const rev = sessionDirtyRevisionRef.current;
+    lastSavedRevisionRef.current = rev;
+    lastRecoveryFlushedRevisionRef.current = rev;
+    setLastSavedRevision(rev);
+  }, []);
+  const isSessionDirty = sessionDirtyRevision > lastSavedRevision && turns.length > 0;
   const wasRunningForDialogueVoiceRef = useRef(false);
   const lastOutputIdBeforeRunRef = useRef(0);
   useEffect(() => {
@@ -2031,6 +2097,9 @@ function App() {
     unlockStoredFile,
     saveCurrentSession,
     saveSessionAsNewSlot,
+    saveRecoverySession,
+    detachRecoverySession,
+    recoveryFailed,
     openStartDialogAtStartup,
     restoreDefaultFiles,
     resetWorkflow,
@@ -2063,7 +2132,75 @@ function App() {
     workflowRequiresProtection: () => activeWorkflowProtection === 'encrypted',
     workflowFollowsStorybookProtection: () => workflowFromRpSaveRef.current,
     defaultCharacterExportDestination,
+    onManualSessionSaved: markSessionClean,
   });
+  const saveRecoverySessionRef = useRef(saveRecoverySession);
+  saveRecoverySessionRef.current = saveRecoverySession;
+
+  const flushRecoveryIfDirty = useCallback(async () => {
+    const targetRev = sessionDirtyRevisionRef.current;
+    if (
+      targetRev <= lastSavedRevisionRef.current ||
+      targetRev <= lastRecoveryFlushedRevisionRef.current ||
+      turnsRef.current.length === 0 ||
+      activeRunRef.current
+    ) {
+      return;
+    }
+    const ok = await saveRecoverySessionRef.current();
+    if (ok) {
+      lastRecoveryFlushedRevisionRef.current = Math.max(
+        lastRecoveryFlushedRevisionRef.current,
+        targetRev,
+      );
+    }
+  }, [activeRunRef, turnsRef]);
+
+  useEffect(() => {
+    if (!isSessionDirty || isRunning) return;
+    if (lastRecoveryFlushedRevisionRef.current >= sessionDirtyRevision) return;
+    const timer = window.setTimeout(() => {
+      void flushRecoveryIfDirty();
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [flushRecoveryIfDirty, isRunning, isSessionDirty, sessionDirtyRevision]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushRecoveryIfDirty();
+      }
+    };
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      const unFlushed =
+        sessionDirtyRevisionRef.current > lastSavedRevisionRef.current &&
+        sessionDirtyRevisionRef.current > lastRecoveryFlushedRevisionRef.current &&
+        turnsRef.current.length > 0;
+      if (unFlushed) {
+        void flushRecoveryIfDirty();
+        if (!window.rpgraph?.isDesktopApp) {
+          event.preventDefault();
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, [flushRecoveryIfDirty, turnsRef]);
+
+  useEffect(() => {
+    return window.rpgraph.onWindowCleanupBeforeClose(async () => {
+      try {
+        await flushRecoveryIfDirty();
+        await unloadAllProviderModelsForClose();
+      } finally {
+        await window.rpgraph.finishWindowCloseCleanup();
+      }
+    });
+  }, [flushRecoveryIfDirty, unloadAllProviderModelsForClose]);
   const nodeLlm = useNodeLlmApi({
     resolveConnection,
     recordCall: recordNodeLlmCall,
@@ -3744,7 +3881,152 @@ function App() {
     }
     devicesByCharacterRef.current = { ...devicesByCharacterRef.current, [characterId]: result.state };
     setDevicesByCharacter((prev) => ({ ...prev, [characterId]: result.state }));
+    if (turnsRef.current.length > 0) bumpSessionDirty();
     return null;
+  }
+
+  /**
+   * Money moved from a phone app: the bank message and the inventory change are committed
+   * as one turn, so Undo takes both back.
+   */
+  function commitMoneyAction(
+    owner: StorybookCharacter,
+    action: (devices: CharacterDevices, bankBalance: number, turnId?: string) =>
+      | { ok: true; devices: CharacterDevices; bankTransfer?: MessageRecord['bankTransfer']; historyText?: string; infoTitle?: string; infoText?: string }
+      | { ok: false; error: string },
+  ): boolean {
+    if (isRunning || activeTurnCollectorRef.current) {
+      notifySystem('warning', 'Wait for the current run to finish first.');
+      return false;
+    }
+    // The last turn's own cash and item changes must land first, or undo would roll back the wrong one.
+    if (inventoryRequestsRef.current.size > 0) {
+      notifySystem('warning', 'The last turn is still being checked for item and money changes. Try again in a moment.');
+      return false;
+    }
+    const before = devicesByCharacterRef.current;
+    const current = before[owner.id] ? normalizeCharacterDevices(before[owner.id]) : emptyCharacterDevices();
+    const bankBalance = bankingBalanceForCharacter(owner, messagesRef.current);
+    const preview = action(current, bankBalance);
+    if (!preview.ok) {
+      notifySystem('warning', preview.error);
+      return false;
+    }
+    const saved = commitLocalAppTurn([{
+      role: 'output',
+      originalText: preview.bankTransfer ? bankTransferHistoryText(preview.bankTransfer) : preview.historyText ?? '',
+      includeInHistory: true,
+      ...(preview.bankTransfer
+        ? { bankTransfer: preview.bankTransfer }
+        : { outputActionInfoBoxes: [{ title: preview.infoTitle ?? '', text: preview.infoText ?? '' }] }),
+      rpDateTime: rpTimeTrackingEnabled ? latestHistoryRpDateTime(messagesRef.current) : undefined,
+    }], (turnId) => {
+      const applied = action(current, bankBalance, turnId);
+      if (!applied.ok) return false;
+      devicesByCharacterRef.current = { ...before, [owner.id]: applied.devices };
+      return true;
+    });
+    if (!saved) devicesByCharacterRef.current = before;
+    setDevicesByCharacter(devicesByCharacterRef.current);
+    if (saved) bumpSessionDirty();
+    return saved;
+  }
+
+  function submitBankCashTransfer({ owner, ...request }: {
+    owner: StorybookCharacter;
+    direction: 'withdraw' | 'deposit';
+    amount: number;
+    note?: string;
+  }) {
+    return commitMoneyAction(owner, (devices, bankBalance, turnId) =>
+      applyBankCashOperation({ ...request, characterName: owner.name, bankBalance, devices, turnId }));
+  }
+
+  function submitMarketplaceBuy({ owner, ...request }: {
+    owner: StorybookCharacter;
+    listingId: string;
+    paymentMethod: MarketplacePaymentMethod;
+  }) {
+    return commitMoneyAction(owner, (devices, bankBalance, turnId) =>
+      applyMarketplaceBuy({ ...request, characterName: owner.name, bankBalance, devices, turnId }));
+  }
+
+  function submitMarketplaceSell({ owner, ...request }: {
+    owner: StorybookCharacter;
+    itemId: string;
+    price: number;
+    paymentMethod: MarketplacePaymentMethod;
+  }) {
+    return commitMoneyAction(owner, (devices, _bankBalance, turnId) =>
+      applyMarketplaceSell({ ...request, characterName: owner.name, devices, turnId }));
+  }
+
+  const cryptoMarket = useMemo(() => cryptoMarketForTurns(turns), [turns]);
+
+  function submitCryptoBuy({ owner, ...request }: { owner: StorybookCharacter; symbol: CryptoSymbol; usdAmount: number }) {
+    return commitMoneyAction(owner, (devices, bankBalance, turnId) => applyCryptoBuy({
+      ...request, price: cryptoMarket[request.symbol].price, characterName: owner.name, bankBalance, devices, turnId }));
+  }
+
+  function submitCryptoSell({ owner, ...request }: { owner: StorybookCharacter; symbol: CryptoSymbol; units: number }) {
+    return commitMoneyAction(owner, (devices, _bankBalance, turnId) => applyCryptoSell({
+      ...request, price: cryptoMarket[request.symbol].price, characterName: owner.name, devices, turnId }));
+  }
+
+  async function refreshMarketplaceListings(query: string): Promise<void> {
+    const owner = viewedPhoneCharacter;
+    if (!owner) throw new Error('Select a character first.');
+    if (!helperConnectionId) {
+      throw new Error('Connect a text model in Providers to generate custom Marketplace listings.');
+    }
+    const currentDev = devicesByCharacterRef.current[owner.id]
+      ? normalizeCharacterDevices(devicesByCharacterRef.current[owner.id])
+      : emptyCharacterDevices();
+    const characterInfo = [
+      owner.profile.description,
+      owner.profile.personality,
+      owner.profile.speechStyle,
+    ]
+      .map((part) => part?.trim())
+      .filter(Boolean)
+      .join('\n');
+    const storySnippet = messagesRef.current
+      .filter((m) => m.includeInHistory && m.originalText.trim())
+      .slice(-4)
+      .map((m) => m.originalText.trim())
+      .join('\n');
+    const prompt = buildMarketplaceListingsPrompt({
+      characterName: owner.name,
+      characterInfo,
+      storySnippet,
+      query,
+      ownsLaptop: currentDev.devices.laptop.ownership !== 'none',
+    });
+    const epoch = sessionEpochRef.current;
+    const reply = await nodeLlm.complete({
+      connectionId: helperConnectionId,
+      nodeId: 'marketplace-listings',
+      label: 'Marketplace Listings',
+      prompt,
+      fastTask: true,
+    });
+    if (sessionEpochRef.current !== epoch) return;
+    const parsed = parseMarketplaceListingsResponse(reply.text);
+    if (parsed.length === 0) {
+      throw new Error('Could not parse AI Marketplace listings. Try again.');
+    }
+    const latestDev = devicesByCharacterRef.current[owner.id]
+      ? normalizeCharacterDevices(devicesByCharacterRef.current[owner.id])
+      : emptyCharacterDevices();
+    const existingMarket = latestDev.marketplace ?? emptyMarketplaceState();
+    transitionDevices(owner.id, {
+      type: 'set-marketplace-state',
+      marketplace: {
+        ...existingMarket,
+        listings: parsed,
+        ...(query.trim() ? { lastQuery: query.trim() } : { lastQuery: undefined }),
+      },
+    });
   }
 
   function openInventoryForViewedCharacter(tab: 'inventory' | 'wallet' = 'inventory') {
@@ -3790,7 +4072,7 @@ function App() {
       recentlyUsedEmojis,
       phoneNotesByCharacter,
       chatGpdChatsByCharacter,
-      devicesByCharacter,
+      devicesByCharacter: devicesByCharacterRef.current,
     };
   }
 
@@ -3895,6 +4177,12 @@ function App() {
     setOpenedPhoneConversationKey('');
     setRecentlyUsedEmojis([]);
     setRecentChatCharacterIds([]);
+    sessionEpochRef.current += 1;
+    markSessionClean();
+    detachRecoverySession();
+    setNpcCandidates([]);
+    setNpcCaptureError(null);
+    devicesByCharacterRef.current = {};
     setPhoneNotesByCharacter({});
     setDevicesByCharacter({});
     setChatGpdChatsByCharacter({});
@@ -4110,6 +4398,12 @@ function App() {
     setOnlyFriendsPurchasesByCharacter(sessionState.onlyFriendsPurchasesByCharacter);
     setPhoneDividerAfterByConversation(loadedReadState.phoneDividerAfterByConversation);
     setRecentlyUsedEmojis(sessionState.recentlyUsedEmojis ?? []);
+    sessionEpochRef.current += 1;
+    markSessionClean();
+    detachRecoverySession();
+    setNpcCandidates([]);
+    setNpcCaptureError(null);
+    devicesByCharacterRef.current = sessionState.devicesByCharacter;
     setPhoneNotesByCharacter(sessionState.phoneNotesByCharacter);
     setDevicesByCharacter(sessionState.devicesByCharacter);
     setChatGpdChatsByCharacter(sessionState.chatGpdChatsByCharacter);
@@ -5225,60 +5519,175 @@ function App() {
     },
     devicesByCharacter,
     commitTurnInventory: (turnId, outputText, inputText, characterId) => {
+      bumpSessionDirty();
+      inventoryRequestsRef.current.delete(turnId);
+      // A regenerated turn may no longer mention everyone the old reply changed.
+      const revertedDevices = revertTurnInventoryForAll(devicesByCharacterRef.current, turnId);
+      if (revertedDevices !== devicesByCharacterRef.current) {
+        devicesByCharacterRef.current = revertedDevices;
+        setDevicesByCharacter(revertedDevices);
+      }
+      if (!autoInventoryEnabled) return;
       const targetId = characterId || viewedPhoneCharacter?.id || playerCharacters[0]?.id;
       if (!targetId || !outputText) return;
-      const targetCharacter = playerCharacters.find((c) => c.id === targetId) || viewedPhoneCharacter;
-      const characterName = targetCharacter?.name || 'Character';
+      const combinedLower = `${inputText ?? ''}\n${outputText}`.toLowerCase();
+      const participantChars = playerCharacters.filter((c) => {
+        if (c.id === targetId) return true;
+        const full = c.name.trim().toLowerCase();
+        if (!full) return false;
+        if (combinedLower.includes(full)) return true;
+        const tokens = full
+          .replace(/[^a-z0-9\s]/g, ' ')
+          .split(/\s+/)
+          .filter((t) => t.length >= 3);
+        return tokens.some((token) => combinedLower.includes(token));
+      });
+      if (participantChars.length === 0 && viewedPhoneCharacter?.id === targetId) {
+        participantChars.push(viewedPhoneCharacter);
+      }
+      if (participantChars.length === 0) return;
+
+      const request = Symbol(turnId);
+      inventoryRequestsRef.current.set(turnId, request);
+      const epoch = sessionEpochRef.current;
+      const participants = participantChars.map((c) => ({
+        id: c.id,
+        name: c.name || 'Character',
+        currentDev: devicesByCharacterRef.current[c.id]
+          ? normalizeCharacterDevices(devicesByCharacterRef.current[c.id])
+          : emptyCharacterDevices(),
+        bankBalance: bankingBalanceForCharacter(c, messagesRef.current),
+      }));
 
       void (async () => {
         try {
-          const currentDev = devicesByCharacter[targetId]
-            ? normalizeCharacterDevices(devicesByCharacter[targetId])
-            : emptyCharacterDevices();
-
-          const updatedDev = await processTurnForInventory({
+          const { updates, bankCashMovements } = await processTurnForCharactersInventoryDetailed({
             turnId,
             outputText,
             inputText,
-            characterId: targetId,
-            characterName,
-            currentDev,
-            getCurrentDev: () => {
-              const latest = devicesByCharacterRef.current[targetId];
-              return latest ? normalizeCharacterDevices(latest) : emptyCharacterDevices();
+            primaryCharacterId: targetId,
+            participants,
+            getCurrentDevices: () => {
+              const out: Record<string, ReturnType<typeof emptyCharacterDevices>> = {};
+              for (const p of participants) {
+                const latest = devicesByCharacterRef.current[p.id];
+                out[p.id] = latest ? normalizeCharacterDevices(latest) : emptyCharacterDevices();
+              }
+              return out;
+            },
+            getCurrentBankBalances: () => {
+              const out: Record<string, number | undefined> = {};
+              for (const c of participantChars) {
+                out[c.id] = bankingBalanceForCharacter(c, messagesRef.current);
+              }
+              return out;
             },
             nodeLlm,
-            connectionId: defaultConnectionId,
+            connectionId: helperConnectionId,
             notifySystem,
           });
 
-          setDevicesByCharacter((prev) => ({
-            ...prev,
-            [targetId]: updatedDev,
-          }));
+          if (
+            sessionEpochRef.current !== epoch ||
+            inventoryRequestsRef.current.get(turnId) !== request ||
+            !turnsRef.current.some((t) => t.id === turnId)
+          ) {
+            return;
+          }
+          if (Object.keys(updates).length === 0) return;
+          devicesByCharacterRef.current = { ...devicesByCharacterRef.current, ...updates };
+          setDevicesByCharacter((prev) => ({ ...prev, ...updates }));
+          if (bankCashMovements.length > 0) {
+            const currentTurn = turnsRef.current.find((t) => t.id === turnId);
+            const existingTransfers = (currentTurn?.output.messages ?? []).flatMap((m) =>
+              m.bankTransfer ? [m.bankTransfer] : [],
+            );
+            for (const movement of bankCashMovements) {
+              const alreadyBooked = existingTransfers.some(
+                (tr) =>
+                  Math.abs(tr.amount - movement.amount) < 0.005 &&
+                  // The reply may have booked the same cash itself, to "ATM", "Cash" or the bank.
+                  (movement.direction === 'withdraw'
+                    ? phoneNamesMatch(tr.from, movement.characterName) && cashCounterpartyPattern.test(tr.to)
+                    : phoneNamesMatch(tr.to, movement.characterName) && cashCounterpartyPattern.test(tr.from)),
+              );
+              if (!alreadyBooked) {
+                appendMessageToCommittedTurn(turnId, {
+                  role: 'output',
+                  originalText: bankTransferHistoryText(movement.bankTransfer),
+                  includeInHistory: true,
+                  bankTransfer: movement.bankTransfer,
+                });
+              }
+            }
+          }
+          bumpSessionDirty();
         } catch {
           // Auto-inventory extraction fails safely
+        } finally {
+          if (inventoryRequestsRef.current.get(turnId) === request) inventoryRequestsRef.current.delete(turnId);
         }
       })();
     },
-    commitTurnNpcCapture: (turnText) => {
-      if (!turnText.trim()) return;
+    commitTurnNpcCapture: (turnText, turnId, inputText) => {
+      if ((!autoNpcCaptureEnabled && !autoWhatsUpContactsEnabled) || !turnText.trim()) return;
+      const epoch = sessionEpochRef.current;
+      const sourceOutputIds = new Set(turnsRef.current.find((turn) => turn.id === turnId)?.output.messages.map((message) => message.id) ?? []);
       // Offer any newly introduced, named, speaking/messaging person for the
       // NPC Library — runs for RP turns, embedded phone/DM turns, and direct
       // phone/DM turns alike without delaying the turn.
       void (async () => {
         try {
+          const characters = npcParticipants.characters();
           const known = [
             ...npcParticipants.registry().characters.map((entry) => entry.character.name),
             ...refusedNpcCandidates,
           ];
-          const found = await detectTurnNpcCandidates({
+          const analysis = await detectTurnNpcAndContacts({
             outputText: turnText,
+            inputText,
             knownNames: known,
+            storyCharacters: characters.map((character) => character.name),
             nodeLlm,
-            connectionId: defaultConnectionId,
+            connectionId: helperConnectionId,
             notifySystem,
           });
+          const currentTurn = turnsRef.current.find((turn) => turn.id === turnId);
+          if (sessionEpochRef.current !== epoch || !currentTurn ||
+              !currentTurn.output.messages.some((message) => sourceOutputIds.has(message.id))) return;
+
+          if (autoWhatsUpContactsEnabled) {
+            const proposals = [
+              ...analysis.numberIntroductions.map((entry) => ({
+                ownerName: entry.ownerName, contactName: entry.characterName, phoneNumber: entry.phoneNumber, introduced: true,
+              })),
+              ...analysis.contacts,
+            ];
+            const acquisitions = resolveStoryContactProposals(proposals, npcParticipants.characters(), messagesRef.current);
+            const target = [...currentTurn.output.messages].reverse().find((message) => message.role === 'output');
+            if (acquisitions.length > 0 && target) {
+              captureStoryContacts(replaceMessages([{ ...target,
+                storyContactAcquisitions: [...target.storyContactAcquisitions ?? [], ...acquisitions] }]));
+              bumpSessionDirty();
+              const names = new Map(characters.map((character) => [character.sourceId, character.name]));
+              notifySystem('info', `WhatsUp contacts updated: ${acquisitions.map((entry) =>
+                `${names.get(entry.ownerCharacterId) ?? 'Someone'} now has ${entry.contactName}`).join('; ')}.`);
+            }
+            const follows = resolveStorySocialFollowProposals(analysis.socialFollows, npcParticipants.characters(),
+              socialConnectionsRef.current, socialDirectoryUsers);
+            // Re-read: the contacts above may just have replaced this message.
+            const followTarget = target && messagesRef.current.find((message) => message.id === target.id);
+            if (follows.length > 0 && followTarget) {
+              replaceMessages([{ ...followTarget, storySocialFollows: [...followTarget.storySocialFollows ?? [], ...follows] }]);
+              bumpSessionDirty();
+              const names = new Map(characters.map((character) => [character.sourceId, character.name]));
+              notifySystem('info', `Story follows updated: ${follows.map((entry) =>
+                `${names.get(entry.followerCharacterId)} ${entry.action}ed ${names.get(entry.targetCharacterId)} on ${entry.app === 'fotogram' ? 'Fotogram' : 'OnlyFriends'}`).join('; ')}.`);
+            }
+          }
+          const found = autoNpcCaptureEnabled
+            ? analysis.candidates
+            : [];
           if (found.length > 0) {
             setNpcCaptureError(null);
             setNpcCandidates(found);
@@ -5393,6 +5802,10 @@ function App() {
       turn.input.graphText.includes('[AUTO PHONE TURN]');
     if (turn.input.messages.some((message) => message.matchMeMatch)) {
       notifySystem('info', 'MatchMe matches are application events and cannot be regenerated by the workflow.');
+      return;
+    }
+    if (turn.id.startsWith('app-') && turn.input.messages.length === 0) {
+      notifySystem('info', 'Purchases and cash movements cannot be regenerated. Use Undo to take them back.');
       return;
     }
     if (turn.directAction) {
@@ -5631,6 +6044,22 @@ function App() {
     setEditingDraft('');
   }
 
+  /** These contacts arrive after their turn was committed, so its undo point has to learn about them. */
+  function captureStoryContacts(changedTurns: TurnRecord[]) {
+    const checkpoints = turnCheckpointsRef.current;
+    setTurnCheckpoints(npcParticipants.captureHistory(messagesRef.current,
+      changedTurns.filter((turn) => checkpoints.some((entry) => entry.turnId === turn.id)), checkpoints));
+  }
+
+  function unlinkWhatsUpNumber(accountId: string) {
+    if (isRunning) return;
+    const { messages: unlinked, removed } = unlinkIntroducedNumber(messagesRef.current, accountId, npcParticipants.characters());
+    if (removed.length === 0) return;
+    replaceMessages(unlinked);
+    commitNodes(retractStoryContacts(nodesRef.current, removed));
+    bumpSessionDirty();
+  }
+
   function undoLastTurn() {
     if (activeRunRef.current) return;
     const turnIndex = lastSessionTurnIndex(turnsRef.current);
@@ -5665,7 +6094,14 @@ function App() {
     setPhoneNotesByCharacter((current) =>
       revertCreatedPhoneNotesForMessages(current, removedTurnMessages, messagesRef.current)
     );
-    setDevicesByCharacter((current) => revertTurnInventoryForAll(current, turn.id));
+    const revertedDevices = revertTurnInventoryForAll(devicesByCharacterRef.current, turn.id);
+    devicesByCharacterRef.current = revertedDevices;
+    setDevicesByCharacter(revertedDevices);
+    if (nextTurns.length === 0 && !activeSessionFileName) {
+      markSessionClean();
+    } else {
+      bumpSessionDirty();
+    }
     cancelEditMessage();
   }
 
@@ -6349,8 +6785,12 @@ function App() {
     : 'not saved';
   const displayedSessionSavedTurn =
     activeSessionFileName && activeSessionSavedTurn !== null
-      ? `Turn ${activeSessionSavedTurn} Saved`
-      : null;
+      ? isSessionDirty
+        ? `Turn ${activeSessionSavedTurn} Saved · ${recoveryFailed ? 'Autosave failed' : 'Unsaved'}`
+        : `Turn ${activeSessionSavedTurn} Saved`
+      : isSessionDirty
+        ? recoveryFailed ? 'Unsaved · Autosave failed' : 'Unsaved · Autosave on'
+        : null;
   const headerStorybookNode = nodeViewNodes.find(
     isStorybookSourceNode,
   );
@@ -7761,6 +8201,7 @@ function App() {
               )}
               characterColors={characterColors}
               selectedPhoneContact={selectedPhoneContact}
+              onUnlinkNumber={isRunning ? undefined : unlinkWhatsUpNumber}
               selectedCharacter={viewedPhoneCharacter}
               selectedCharacterPlayable={
                 !!viewedPhoneCharacter &&
@@ -7891,7 +8332,6 @@ function App() {
               socialImageById={socialImageById}
               socialLikesByAccount={socialLikesByAccount}
               socialDirectoryUsers={socialDirectoryUsers}
-              fotogramContactsByCharacter={fotogramContactsByCharacter}
               socialConnectionsByCharacter={socialConnectionsByCharacter}
               onAddSocialConnection={addSocialConnection}
               onToggleSocialLike={toggleSocialLike}
@@ -7902,6 +8342,14 @@ function App() {
                 : []}
               onAddBankingContact={addBankingContact}
               onSendBankTransfer={submitBankTransfer}
+              ownerDevices={viewedCharacterDevices}
+              onBankCashTransfer={submitBankCashTransfer}
+              onBuyMarketplaceListing={submitMarketplaceBuy}
+              onSellMarketplaceItem={submitMarketplaceSell}
+              onRefreshMarketplaceListings={helperConnectionId ? refreshMarketplaceListings : undefined}
+              cryptoMarket={cryptoMarket}
+              onBuyCrypto={submitCryptoBuy}
+              onSellCrypto={submitCryptoSell}
               onTransferOnlyFriendsWallet={submitOnlyFriendsWalletTransfer}
               connections={connections}
               providerHealthById={providerHealthById}
@@ -7985,8 +8433,11 @@ function App() {
                 rpDateTime: rpTimeTrackingEnabled ? latestHistoryRpDateTime(messages) : undefined,
                 rpDateTimeFormat,
                 rpWeekdayLanguage,
-                complete: defaultConnectionId
-                  ? async (label, prompt) => (await nodeLlm.complete({ connectionId: defaultConnectionId, nodeId: 'laptop', label, prompt, fastTask: true })).text
+                complete: helperConnectionId
+                  ? async (label, prompt) => (await nodeLlm.complete({ connectionId: helperConnectionId, nodeId: 'laptop', label, prompt, fastTask: true })).text
+                  : undefined,
+                writeWebPage: laptopBrowserConnectionId
+                  ? async (prompt) => (await nodeLlm.complete({ connectionId: laptopBrowserConnectionId, nodeId: 'laptop-browser', label: 'Laptop browser page', prompt })).text
                   : undefined,
                 galleryImages: phoneGalleryImages,
                 rpEvents: upcomingEvents,
@@ -8709,6 +9160,12 @@ function App() {
         onNodeTextSizeChange={setNodeTextSize}
         onUiScaleChange={changeUiScale}
         onRetryFormatErrorsChange={setRetryFormatErrorsEnabled}
+        autoInventoryEnabled={autoInventoryEnabled}
+        onAutoInventoryEnabledChange={setAutoInventoryEnabled}
+        autoNpcCaptureEnabled={autoNpcCaptureEnabled}
+        onAutoNpcCaptureEnabledChange={setAutoNpcCaptureEnabled}
+        autoWhatsUpContactsEnabled={autoWhatsUpContactsEnabled}
+        onAutoWhatsUpContactsEnabledChange={setAutoWhatsUpContactsEnabled}
         showFiles={showFiles}
         showStorybookPicker={showStorybookPicker}
         savedFiles={savedFiles}
@@ -9179,6 +9636,9 @@ function App() {
                 );
               const failures: string[] = [];
               let portraitsAttached = 0;
+              const linkedTurnIds: string[] = [];
+              const reloadLibrary = () => npcLibrary.reload().then(() => captureStoryContacts(
+                turnsRef.current.filter((turn) => linkedTurnIds.includes(turn.id))));
               for (const candidate of accepted) {
                 try {
                   const result = await saveNpcCandidateWithOptionalPortrait(candidate, {
@@ -9206,6 +9666,18 @@ function App() {
                         : undefined,
                     notifySystem,
                   });
+                  const linkedMessages = messagesRef.current.flatMap((message) => {
+                    const acquisitions = message.storyContactAcquisitions;
+                    if (!acquisitions?.length) return [];
+                    const next = linkAcceptedNpcToContacts(acquisitions, candidate.name, result.characterId,
+                      npcParticipants.characters());
+                    return next.some((entry, index) => entry !== acquisitions[index])
+                      ? [{ ...message, storyContactAcquisitions: next }] : [];
+                  });
+                  if (linkedMessages.length > 0) {
+                    linkedTurnIds.push(...replaceMessages(linkedMessages).map((turn) => turn.id));
+                    bumpSessionDirty();
+                  }
                   if (result.portraitAttached) portraitsAttached += 1;
                 } catch (error) {
                   failures.push(`${candidate.name}: ${error instanceof Error ? error.message : String(error)}`);
@@ -9223,7 +9695,7 @@ function App() {
               if (failures.length > 0) {
                 setNpcCaptureError(failures.join(' · '));
                 notifySystem('warning', `Could not save ${failures.length} character(s). ${failures.join(' · ')}`);
-                if (saved > 0) void npcLibrary.reload();
+                if (saved > 0) void reloadLibrary();
                 return;
               }
               if (saved > 0) {
@@ -9235,7 +9707,7 @@ function App() {
                   'info',
                   `Added ${saved} character${saved === 1 ? '' : 's'} to the NPC Library${portraitNote}.`,
                 );
-                void npcLibrary.reload();
+                void reloadLibrary();
               }
               setNpcCandidates([]);
             })();

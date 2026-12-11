@@ -410,6 +410,8 @@ function chatMessageFromTimelineEntry(
     socialThreadAction: entry.socialThreadAction,
     socialReactions: entry.socialReactions,
     accountLinks: entry.accountLinks,
+    storyContactAcquisitions: entry.storyContactAcquisitions,
+    storySocialFollows: entry.storySocialFollows,
     socialDirectMessage: entry.socialDirectMessage,
     matchMeMatch: entry.matchMeMatch,
     matchMeAction: entry.matchMeAction,

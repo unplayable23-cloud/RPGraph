@@ -171,11 +171,56 @@ describe('createNativeBridge files', () => {
 
   it('round-trips settings and reports none on a fresh install', async () => {
     const { bridge } = bridgeWith();
-    expect(await bridge.loadSettings()).toMatchObject({ settings: null });
+    expect(await bridge.loadSettings()).toMatchObject({
+      settings: null,
+      apiKeyEncryptionAvailable: true,
+    });
 
     const settings = { format: 'rpgraph-settings', version: 1, connections: [] };
     await bridge.saveSettings(settings as never);
-    expect(await bridge.loadSettings()).toMatchObject({ settings });
+    expect(await bridge.loadSettings()).toMatchObject({
+      settings,
+      apiKeyEncryptionAvailable: true,
+      apiKeyDecryptionUnavailable: false,
+    });
+  });
+
+  it('encrypts provider API keys at rest outside backed-up Data files and flags missing device keys on backup restore', async () => {
+    const { fs, files } = memoryFs();
+    let noCloudKey: string | null = null;
+    const deviceKeyStore = {
+      readKey: async () => noCloudKey,
+      writeKey: async (encoded: string) => {
+        noCloudKey = encoded;
+      },
+    };
+    const bridge = createNativeBridge({ fs, root: '', deviceKeyStore });
+    const settings = {
+      format: 'rpgraph-settings',
+      version: 1,
+      connections: [{ id: 'c1', label: 'OpenRouter', apiKey: 'sk-super-secret-key-999' }],
+    };
+
+    const saveRes = await bridge.saveSettings(settings as never);
+    expect(saveRes.apiKeyEncryptionAvailable).toBe(true);
+
+    // Raw settings.json in Data (backed-up folder) must never contain the plaintext key.
+    const rawSettingsText = files.get('/settings.json') ?? '';
+    expect(rawSettingsText).not.toContain('sk-super-secret-key-999');
+    const rawParsed = JSON.parse(rawSettingsText);
+    expect(rawParsed.connections[0].apiKey).toBe('');
+    expect(rawParsed.connections[0].apiKeyEncrypted?.format).toBe('native-aes-256-gcm');
+
+    // Same device with Library/NoCloud key intact decrypts transparently.
+    const reloaded = await bridge.loadSettings();
+    expect(reloaded.apiKeyDecryptionUnavailable).toBe(false);
+    expect((reloaded.settings as typeof settings).connections[0].apiKey).toBe('sk-super-secret-key-999');
+
+    // Simulated iCloud backup restore onto a new device (Data restored, LibraryNoCloud absent).
+    noCloudKey = null;
+    const restoredOnNewDevice = await bridge.loadSettings();
+    expect(restoredOnNewDevice.apiKeyDecryptionUnavailable).toBe(true);
+    expect((restoredOnNewDevice.settings as typeof settings).connections[0].apiKey).toBe('');
   });
 });
 

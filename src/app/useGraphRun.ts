@@ -6,6 +6,7 @@ import { resolveSocialPostCommand, resolveSocialPostReference, socialThreadImage
 import { socialPublishedLinkContext, socialReactionAccountContext } from '../characters/socialReactionAccounts';
 import { postsWithInitialContent } from '../characters/publications';
 import { resolveWhatsUpMessageParticipants } from '../characters/messageIdentity';
+import { revertTurnInventoryForAll } from '../devices/deviceInventory';
 import { buildNpcCaptureTurnText } from '../characters/automaticTurnNpcCapture';
 import { applyMatchMeAction, matchMeState, matchMeMessageAllowed, incomingMatchMeMessage } from '../chat/matchMe';
 import { socialMessagePreviewLinks } from '../chat/socialMessagePreview';
@@ -242,7 +243,7 @@ type UseGraphRunOptions = Pick<
   commitCreatedPhoneNotes: (turnId: string, notes: CreatedPhoneNoteCommit[]) => void;
   commitDeletedPhoneNotes: (notes: DeletedPhoneNoteCommit[]) => void;
   commitTurnInventory?: (turnId: string, outputText: string, inputText: string, characterId?: string) => void;
-  commitTurnNpcCapture?: (turnText: string) => void;
+  commitTurnNpcCapture?: (turnText: string, turnId: string, inputText?: string) => void;
   devicesByCharacter?: import('../devices/deviceInventory').DevicesByCharacter;
   workflowSettingsValuesForGraph: () => NonNullable<ExecuteGraphOptions['settingsValues']>;
   settingsValueDefinitionsRef: Ref<NonNullable<ExecuteGraphOptions['settingsValueDefinitions']>>;
@@ -590,7 +591,7 @@ export function useGraphRun(options: UseGraphRunOptions) {
       nodeType: outputNode.data.nodeType,
     };
     historyMessages = phoneMessagesWithCurrentNames(historyMessages, appCharacters());
-    if (existingInputMessage) existingInputMessage = phoneMessagesWithCurrentNames([existingInputMessage], appCharacters())[0];
+    if (existingInputMessage) existingInputMessage = phoneMessagesWithCurrentNames([existingInputMessage], appCharacters(), historyMessages)[0];
     // The phone shows its owner's second-account messages under the real name; the quote names the stored sender.
     const phoneReplyTo = (phoneReplyToOverride &&
       (historyMessages.find((message) => message.id === phoneReplyToOverride.id) ?? phoneReplyToOverride)) ?? (
@@ -1679,7 +1680,10 @@ export function useGraphRun(options: UseGraphRunOptions) {
         translatedHistory,
         historyMessages,
         appCharacters: appCharacters(),
-        devicesByCharacter,
+        // The reply being replaced must not see the items it handed out itself.
+        devicesByCharacter: replacement && devicesByCharacter
+          ? revertTurnInventoryForAll(devicesByCharacter, replacement.turn.id)
+          : devicesByCharacter,
         matchMeDirectMessage: socialDirectMessage?.app === 'matchme' ? socialDirectMessage : undefined,
         userControlledCharacterId: (isAutoplayRun || isAutoTurn || isNarratorTurn) ? undefined : inputCharacter?.id,
         llm: nodeLlm.withAbortSignal(runSignal).withRequestObserver(traceRecorder.observe('response')),
@@ -3273,11 +3277,7 @@ export function useGraphRun(options: UseGraphRunOptions) {
       commitSimulatedAiChats(turnId, allSimulatedAiChatCommits);
       commitCreatedPhoneNotes(turnId, allCreatedPhoneNoteCommits);
       commitDeletedPhoneNotes(directDeletedPhoneNoteCommits);
-      commitTurnInventory?.(turnId, rpOutput, storedInputGraphText, inputCharacter?.id ?? selectedCharacter?.id);
       const npcCaptureTurnText = buildNpcCaptureTurnText(rpOutput, collectedTurn?.outputMessages ?? []);
-      if (npcCaptureTurnText) {
-        commitTurnNpcCapture?.(npcCaptureTurnText);
-      }
       const committedTurn = commitCollectedTurn(
         storedInputGraphText,
         rpOutput,
@@ -3288,6 +3288,19 @@ export function useGraphRun(options: UseGraphRunOptions) {
         { messageFormat, promptSlot, directAction: directActionOnly,
           playerCharacterId: isInitiativeRun ? inputCharacter?.id : undefined, userInteractions },
       );
+      if (committedTurn) {
+        if (!directActionOnly) {
+          commitTurnInventory?.(
+            committedTurn.id,
+            rpOutput,
+            storedInputGraphText,
+            inputCharacter?.id ?? selectedCharacter?.id,
+          );
+        }
+        if (npcCaptureTurnText) {
+          commitTurnNpcCapture?.(npcCaptureTurnText, committedTurn.id, storedInputGraphText);
+        }
+      }
       const completedRunReport = activeRunLlmReport.current;
       if (committedTurn && completedRunReport) {
         recordTurnTrace({

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   extractProposedEventsHeuristic,
+  processTurnForCharactersInventory,
   processTurnForInventory,
   validateAndApplyTurnEvents,
+  type TurnCharactersInventoryContext,
   type TurnInventoryContext,
+  type TurnInventoryParticipant,
 } from './automaticTurnInventory';
 import type { NodeLlmApi } from '../llm/NodeLlmApi';
 import {
@@ -355,5 +358,56 @@ describe('inventory fixes: drop, matching, stacking, regenerate', () => {
       connectionId: 'c',
     });
     expect(result.items.map((item) => item.name)).toEqual(['Map', 'Torch']);
+  });
+
+  it('tracks an item hand-off across two characters in a single LLM call and rolls both back on undo', async () => {
+    const annaDev = applyDeviceTransition(emptyCharacterDevices(), {
+      type: 'add-item',
+      name: 'Brass key',
+      kind: 'tool',
+    }).state;
+    const benDev = emptyCharacterDevices();
+    let calls = 0;
+    const nodeLlm = {
+      complete: async () => {
+        calls += 1;
+        return {
+          text: JSON.stringify({
+            events: [
+              { character: 'Anna', type: 'consume-item', name: 'Brass key' },
+              { character: 'Ben', type: 'acquire-item', name: 'Brass key', kind: 'tool' },
+              { character: 'Taxi Driver', type: 'receive-cash', amount: 25, currency: 'USD' },
+            ],
+          }),
+        };
+      },
+    } as unknown as NodeLlmApi;
+
+    const participants: TurnInventoryParticipant[] = [
+      { id: 'anna', name: 'Anna', currentDev: annaDev },
+      { id: 'ben', name: 'Ben', currentDev: benDev },
+    ];
+    const ctx: TurnCharactersInventoryContext = {
+      turnId: 'turn-handoff',
+      outputText: 'Anna hands Ben the brass key.',
+      primaryCharacterId: 'anna',
+      participants,
+      nodeLlm,
+      connectionId: 'helper-conn',
+    };
+
+    const updates = await processTurnForCharactersInventory(ctx);
+    expect(calls).toBe(1);
+    expect(updates.anna.items).toHaveLength(0);
+    // Untracked "Taxi Driver" cash is ignored rather than credited to Anna.
+    expect(getWalletCashTotal(updates.anna.wallet, 'USD')).toBe(0);
+    expect(updates.ben.items.map((item) => item.name)).toEqual(['Brass key']);
+
+    const reverted = revertTurnInventoryForAll(
+      { anna: updates.anna, ben: updates.ben },
+      'turn-handoff',
+    );
+    expect(reverted.anna.items.map((item) => item.name)).toEqual(['Brass key']);
+    expect(reverted.ben.items).toHaveLength(0);
   });
 });

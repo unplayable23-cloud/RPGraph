@@ -374,6 +374,26 @@ export function useTurnRecordState({
     setMessages(messagesRef.current);
   }
 
+  /** Replace committed messages by ID everywhere they are held; returns the turns that changed. */
+  function replaceMessages(replacements: MessageRecord[]) {
+    const byId = new Map(replacements.map((message) => [message.id, message]));
+    const patch = (current: MessageRecord[]) => current.some((message) => (byId.get(message.id) ?? message) !== message)
+      ? current.map((message) => byId.get(message.id) ?? message) : current;
+    const changedTurns: TurnRecord[] = [];
+    const nextTurns = turnsRef.current.map((turn) => {
+      const input = patch(turn.input.messages);
+      const output = patch(turn.output.messages);
+      if (input === turn.input.messages && output === turn.output.messages) return turn;
+      const next = { ...turn, input: { ...turn.input, messages: input }, output: { ...turn.output, messages: output } };
+      changedTurns.push(next);
+      return next;
+    });
+    if (changedTurns.length) setTurns(nextTurns);
+    const nextMessages = patch(messagesRef.current);
+    if (nextMessages !== messagesRef.current) setMessages(nextMessages);
+    return changedTurns;
+  }
+
   function removeMessage(messageId: number) {
     messagesRef.current = messagesRef.current.filter((message) => message.id !== messageId);
     setMessages(messagesRef.current);
@@ -505,8 +525,63 @@ export function useTurnRecordState({
     return turn;
   }
 
+  /** Append an output message to an already-committed turn (e.g. post-turn story ATM cash movement) so undo/regenerate removes it with that turn. */
+  function appendMessageToCommittedTurn(turnId: string, input: AppendMessageInput): MessageRecord | undefined {
+    const turnIndex = turnsRef.current.findIndex((entry) => entry.id === turnId);
+    if (turnIndex < 0) return undefined;
+    const turn = turnsRef.current[turnIndex];
+    const id = nextMessageIdRef.current;
+    nextMessageIdRef.current += 1;
+    const turnRpDateTime =
+      input.rpDateTime ??
+      [...turn.output.messages, ...turn.input.messages]
+        .reverse()
+        .find((m) => !!m.rpDateTime)?.rpDateTime;
+    const message: MessageRecord = {
+      id,
+      ...input,
+      rpDateTime: turnRpDateTime,
+      turnId: turn.id,
+      turnNumber: turn.number,
+      turnPart: input.role === 'user' ? 'input' : 'output',
+    };
+    message.accountLinks = bindAccountLinks(message.originalText, appCharacters());
+
+    const updatedTurn: TurnRecord =
+      input.role === 'user'
+        ? { ...turn, input: { ...turn.input, messages: [...turn.input.messages, message] } }
+        : { ...turn, output: { ...turn.output, messages: [...turn.output.messages, message] } };
+    const nextTurns = turnsRef.current.map((entry, idx) => (idx === turnIndex ? updatedTurn : entry));
+
+    const existingTurnMsgIds = new Set(
+      [...turn.input.messages, ...turn.output.messages].map((m) => m.id),
+    );
+    let lastTurnMsgIdx = -1;
+    for (let i = messagesRef.current.length - 1; i >= 0; i -= 1) {
+      if (existingTurnMsgIds.has(messagesRef.current[i].id)) {
+        lastTurnMsgIdx = i;
+        break;
+      }
+    }
+    const nextMessages =
+      lastTurnMsgIdx >= 0
+        ? [
+            ...messagesRef.current.slice(0, lastTurnMsgIdx + 1),
+            message,
+            ...messagesRef.current.slice(lastTurnMsgIdx + 1),
+          ]
+        : [...messagesRef.current, message];
+
+    measureUiWork('characters.captureMessages', () => captureNpcMessages(nextMessages));
+    turnsRef.current = nextTurns;
+    messagesRef.current = nextMessages;
+    setTurns(nextTurns);
+    setMessages(nextMessages);
+    return message;
+  }
+
   /** Commit synchronous app actions through the same timeline and checkpoint transaction. */
-  function commitLocalAppTurn(entries: AppendMessageInput[], mutate: () => boolean,
+  function commitLocalAppTurn(entries: AppendMessageInput[], mutate: (turnId: string) => boolean,
     metadata: Pick<TurnRecord, 'messageFormat' | 'promptSlot' | 'directAction'> = { messageFormat: 2, directAction: true }) {
     if (activeTurnCollectorRef.current) return false;
     const beforeNodes = nodesRef.current;
@@ -514,15 +589,21 @@ export function useTurnRecordState({
     const beforeMessages = messagesRef.current;
     const beforeTurns = turnsRef.current;
     const beforeCheckpoints = turnCheckpointsRef.current;
+    const turnId = `app-${randomId()}`;
     try {
-      if (!mutate()) return false;
+      if (!mutate(turnId)) return false;
       if (!entries.length) return true;
       const createdAt = new Date().toISOString();
       activeTurnCollectorRef.current = {
-        turnId: `app-${randomId()}`, turnNumber: (turnsRef.current[turnsRef.current.length - 1]?.number ?? 0) + 1,
+        turnId, turnNumber: (turnsRef.current[turnsRef.current.length - 1]?.number ?? 0) + 1,
         createdAt, part: 'input', inputMessages: [], outputMessages: [],
       };
-      entries.forEach((entry) => appendMessage(entry));
+      entries.forEach((entry) => {
+        if (activeTurnCollectorRef.current) {
+          activeTurnCollectorRef.current.part = entry.role === 'output' ? 'output' : 'input';
+        }
+        appendMessage(entry);
+      });
       commitCollectedTurn(entries.map((entry) => entry.originalText).join('\n'), '', beforeNodes, beforeVariables,
         undefined, 'user', metadata);
       return true;
@@ -553,6 +634,7 @@ export function useTurnRecordState({
     activeTurnCollectorRef,
     appendMessage,
     updateMessage,
+    replaceMessages,
     updateHistoryMessageTimes,
     updatePhoneImageDescriptions,
     removeMessage,
@@ -563,5 +645,6 @@ export function useTurnRecordState({
     removeTurnCheckpoint,
     commitCollectedTurn,
     commitLocalAppTurn,
+    appendMessageToCommittedTurn,
   };
 }

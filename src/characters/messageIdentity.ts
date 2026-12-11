@@ -4,6 +4,7 @@ import type { StorybookCharacter } from '../storybook/runtime';
 import type { MessageRecord } from '../types';
 import type { WhatsUpAlias } from './character';
 import { isUnknownNumberIdentity, normalizeUnknownNumber, unknownNumberAccountId } from './unknownNumbers';
+import { currentStoryContacts } from './storyContacts';
 
 const key = messageAliasKey;
 
@@ -102,6 +103,23 @@ function resolveWrittenWhatsUpRecipient(characters: StorybookCharacter[], messag
   }
   if (identityCharacters.length > 0) {
     throw new Error(`Unavailable WhatsUp recipient "${identity}". The matching account is absent or disabled.`);
+  }
+  // Every name a learned number has had still reaches it; the number itself has one current owner.
+  const current = currentStoryContacts(messages);
+  const learnedIds = new Set(current.some((contact) => contact.contactAccountId === identity) ? [identity]
+    : messages.flatMap((message) => message.storyContactAcquisitions ?? [])
+      .filter((contact) => key(contact.contactName) === key(identity) &&
+        current.some((entry) => entry.contactAccountId === contact.contactAccountId))
+      .map((contact) => contact.contactAccountId));
+  if (learnedIds.size > 1) throw new Error(`Ambiguous WhatsUp recipient "${identity}". Use a unique account ID.`);
+  const learned = current.find((contact) => learnedIds.has(contact.contactAccountId));
+  if (learned) {
+    const target = characters.find((character) => character.sourceId === learned.targetCharacterId);
+    if (target?.apps?.whatsup?.enabled === false) {
+      throw new Error(`Unavailable WhatsUp recipient "${identity}". The matching account is absent or disabled.`);
+    }
+    return { name: target?.name ?? learned.contactName, accountId: learned.contactAccountId,
+      ...(target ? { characterId: target.sourceId } : {}) };
   }
   const known = messages.flatMap((message) => message.phoneMessage ? [
     { name: message.phoneFrom ?? '', accountId: message.phoneFromAccountId },

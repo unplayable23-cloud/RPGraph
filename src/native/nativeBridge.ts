@@ -1,4 +1,6 @@
+import { gcm } from '@noble/ciphers/aes.js';
 import type { AppSettings, SavedFileSummary } from '../types';
+import type { NativeDeviceKeyStore } from './capacitorFs';
 import {
   listStoredFiles,
   nativeFileMetadata,
@@ -35,6 +37,8 @@ import {
 
 export type NativeBridgeOptions = {
   fs: NativeFs;
+  /** Non-backed-up device key store used to encrypt API keys at rest. */
+  deviceKeyStore?: NativeDeviceKeyStore;
   /** App-private root the stored folders live under. */
   root: string;
   /** Where the bundled default workflow is served from, fetched on first run. */
@@ -68,6 +72,20 @@ const encryptedKindByType: Partial<Record<SavedFileSummary['type'], EncryptedKin
 
 const stateFileName = 'native-state.json';
 const settingsFileName = 'settings.json';
+const nativeApiKeyAad = new TextEncoder().encode('rpgraph-native-api-key:v1');
+
+type NativeEncryptedApiKey = {
+  format: 'native-aes-256-gcm';
+  iv: string;
+  value: string;
+};
+
+function decodeBase64Bytes(encoded: string): Uint8Array {
+  const binary = atob(encoded);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
+  return out;
+}
 
 type NativeState = {
   lastWorkflowFileName?: string;
@@ -81,6 +99,102 @@ function chatgptUnavailable(): never {
 
 export function createNativeBridge(options: NativeBridgeOptions) {
   const { fs } = options;
+  let memoryDeviceKey: string | null = null;
+  const keyStore: NativeDeviceKeyStore = options.deviceKeyStore ?? {
+    readKey: async () => memoryDeviceKey,
+    writeKey: async (encoded) => {
+      memoryDeviceKey = encoded;
+    },
+  };
+
+  async function readExistingDeviceKey(): Promise<Uint8Array | null> {
+    const encoded = await keyStore.readKey();
+    if (!encoded) return null;
+    try {
+      const key = decodeBase64Bytes(encoded);
+      return key.length === 32 ? key : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function getOrCreateDeviceKey(): Promise<Uint8Array> {
+    const existing = await readExistingDeviceKey();
+    if (existing) return existing;
+    const created = crypto.getRandomValues(new Uint8Array(32));
+    await keyStore.writeKey(bytesToBase64(created));
+    return created;
+  }
+
+  async function settingsForDisk(settings: AppSettings): Promise<unknown> {
+    const cloned = structuredClone(settings) as unknown as Record<string, unknown>;
+    if (!Array.isArray(cloned.connections)) return cloned;
+    const key = await getOrCreateDeviceKey();
+    cloned.apiKeyStorage = 'encrypted';
+    cloned.connections = (cloned.connections as Array<Record<string, unknown>>).map((connection) => {
+      if (!connection || typeof connection !== 'object') return connection;
+      const next = { ...connection };
+      const plainKey = typeof next.apiKey === 'string' ? next.apiKey : '';
+      if (plainKey) {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const sealed = gcm(key, iv, nativeApiKeyAad).encrypt(new TextEncoder().encode(plainKey));
+        const payload: NativeEncryptedApiKey = {
+          format: 'native-aes-256-gcm',
+          iv: bytesToBase64(iv),
+          value: bytesToBase64(sealed),
+        };
+        next.apiKeyEncrypted = payload;
+        next.apiKey = '';
+      } else {
+        next.apiKey = '';
+      }
+      return next;
+    });
+    return cloned;
+  }
+
+  async function settingsFromDisk(
+    raw: unknown,
+  ): Promise<{ settings: unknown; apiKeyDecryptionUnavailable: boolean }> {
+    if (!raw || typeof raw !== 'object' || !Array.isArray((raw as { connections?: unknown }).connections)) {
+      return { settings: raw, apiKeyDecryptionUnavailable: false };
+    }
+    const existingKey = await readExistingDeviceKey();
+    const rest: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
+    delete rest.apiKeyStorage;
+    let decryptionUnavailable = false;
+    rest.connections = (rest.connections as Array<Record<string, unknown>>).map((connection) => {
+      if (!connection || typeof connection !== 'object') return connection;
+      const plain = typeof connection.apiKey === 'string' ? connection.apiKey : '';
+      const encrypted = connection.apiKeyEncrypted as Partial<NativeEncryptedApiKey> | undefined;
+      if (!encrypted) {
+        return connection;
+      }
+      if (
+        existingKey &&
+        encrypted.format === 'native-aes-256-gcm' &&
+        typeof encrypted.iv === 'string' &&
+        typeof encrypted.value === 'string'
+      ) {
+        try {
+          const decryptedBytes = gcm(
+            existingKey,
+            decodeBase64Bytes(encrypted.iv),
+            nativeApiKeyAad,
+          ).decrypt(decodeBase64Bytes(encrypted.value));
+          const decrypted = new TextDecoder().decode(decryptedBytes);
+          const cleaned: Record<string, unknown> = { ...connection, apiKey: plain || decrypted };
+          delete cleaned.apiKeyEncrypted;
+          return cleaned;
+        } catch {
+          // Retain unreadable payload and report decryption unavailable.
+        }
+      }
+      if (!plain) decryptionUnavailable = true;
+      return { ...connection, apiKey: plain };
+    });
+    return { settings: rest, apiKeyDecryptionUnavailable: decryptionUnavailable };
+  }
   const doFetch = options.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
   const pick = options.picker ?? inputFilePicker;
   const share = options.share ?? capacitorShare;
@@ -414,17 +528,18 @@ export function createNativeBridge(options: NativeBridgeOptions) {
     loadSettings: async () => {
       const filePath = `${root}/${settingsFileName}`;
       try {
+        const loaded = await settingsFromDisk(await readJson(filePath));
         return {
           filePath,
-          settings: await readJson(filePath),
-          apiKeyEncryptionAvailable: false,
-          apiKeyDecryptionUnavailable: false,
+          settings: loaded.settings,
+          apiKeyEncryptionAvailable: true,
+          apiKeyDecryptionUnavailable: loaded.apiKeyDecryptionUnavailable,
         };
       } catch {
         return {
           filePath,
           settings: null,
-          apiKeyEncryptionAvailable: false,
+          apiKeyEncryptionAvailable: true,
           apiKeyDecryptionUnavailable: false,
         };
       }
@@ -432,8 +547,8 @@ export function createNativeBridge(options: NativeBridgeOptions) {
 
     saveSettings: async (settings: AppSettings) => {
       const filePath = `${root}/${settingsFileName}`;
-      await writeJson(filePath, settings);
-      return { filePath, apiKeyEncryptionAvailable: false };
+      await writeJson(filePath, await settingsForDisk(settings));
+      return { filePath, apiKeyEncryptionAvailable: true };
     },
 
     getResourceStats: async () => ({

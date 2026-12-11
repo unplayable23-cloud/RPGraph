@@ -399,6 +399,12 @@ type StudioDialogsProps = {
   onNodeTextSizeChange: (size: 'small' | 'normal' | 'big') => void;
   onUiScaleChange: (scale: number) => void;
   onRetryFormatErrorsChange: (enabled: boolean) => void;
+  autoInventoryEnabled: boolean;
+  onAutoInventoryEnabledChange: (enabled: boolean) => void;
+  autoNpcCaptureEnabled: boolean;
+  onAutoNpcCaptureEnabledChange: (enabled: boolean) => void;
+  autoWhatsUpContactsEnabled: boolean;
+  onAutoWhatsUpContactsEnabledChange: (enabled: boolean) => void;
   showFiles: boolean;
   showStorybookPicker: boolean;
   showStartDialog: boolean;
@@ -1287,6 +1293,12 @@ export function StudioDialogs({
   onNodeTextSizeChange,
   onUiScaleChange,
   onRetryFormatErrorsChange,
+  autoInventoryEnabled,
+  onAutoInventoryEnabledChange,
+  autoNpcCaptureEnabled,
+  onAutoNpcCaptureEnabledChange,
+  autoWhatsUpContactsEnabled,
+  onAutoWhatsUpContactsEnabledChange,
   defaultCharacterExportDestination,
   onDefaultCharacterExportDestinationChange,
   showFiles,
@@ -2849,6 +2861,39 @@ export function StudioDialogs({
                           options={rpWeekdayLanguageOptions}
                         />
                       </div>
+                      <label
+                        className="option-toggle"
+                        title="Runs one helper LLM call after each turn to update items, cash, and laptop state from the story."
+                      >
+                        <input
+                          type="checkbox"
+                          checked={autoInventoryEnabled}
+                          onChange={(event) => onAutoInventoryEnabledChange(event.target.checked)}
+                        />
+                        <span>Automatic inventory &amp; laptop tracking</span>
+                      </label>
+                      <label
+                        className="option-toggle"
+                        title="Runs one helper LLM call after each turn to offer newly introduced named characters for the NPC Library."
+                      >
+                        <input
+                          type="checkbox"
+                          checked={autoNpcCaptureEnabled}
+                          onChange={(event) => onAutoNpcCaptureEnabledChange(event.target.checked)}
+                        />
+                        <span>Automatic new NPC detection</span>
+                      </label>
+                      <label
+                        className="option-toggle"
+                        title="Uses the same helper analysis as NPC detection to add contacts clearly found or shared during the story, and Fotogram or OnlyFriends follows and unfollows."
+                      >
+                        <input
+                          type="checkbox"
+                          checked={autoWhatsUpContactsEnabled}
+                          onChange={(event) => onAutoWhatsUpContactsEnabledChange(event.target.checked)}
+                        />
+                        <span>Automatically add WhatsUp contacts &amp; social follows</span>
+                      </label>
                     </div>
                   </div>
                 )}

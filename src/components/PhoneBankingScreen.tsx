@@ -16,9 +16,15 @@ import { formatRpDateTimeParts } from '../workflow';
 import { CharacterAvatar } from './CharacterAvatar';
 import { appDialogCoversPhone } from './phoneEscape';
 import { copyTextToClipboard } from '../utils/clipboard';
+import {
+  getWalletCashTotal,
+  resolveWalletAccess,
+  type CharacterDevices,
+} from '../devices/deviceInventory';
 
 type PhoneBankingScreenProps = {
   owner?: StorybookCharacter;
+  ownerDevices?: CharacterDevices;
   storyCharacters: StorybookCharacter[];
   appCharacters?: StorybookCharacter[];
   characterColors: Map<string, string>;
@@ -39,6 +45,12 @@ type PhoneBankingScreenProps = {
     amount: number;
     note: string;
   }) => void;
+  onBankCashTransfer?: (request: {
+    owner: StorybookCharacter;
+    direction: 'withdraw' | 'deposit';
+    amount: number;
+    note?: string;
+  }) => boolean;
 };
 
 // Minus on red marks money leaving the account, plus on green money arriving.
@@ -60,6 +72,7 @@ function TransactionIcon({ direction }: { direction: 'sent' | 'received' }) {
 
 export function PhoneBankingScreen({
   owner,
+  ownerDevices,
   storyCharacters,
   appCharacters,
   characterColors,
@@ -75,6 +88,7 @@ export function PhoneBankingScreen({
   onBack,
   onAddBankingContact,
   onSendBankTransfer,
+  onBankCashTransfer,
 }: PhoneBankingScreenProps) {
   const allCharacters = appCharacters ?? storyCharacters;
   const [recipientKey, setRecipientKey] = usePanelNavigationState<string | undefined>(`banking.${owner?.id}.recipient`, () =>
@@ -98,8 +112,37 @@ export function PhoneBankingScreen({
   const [searchQuery, setSearchQuery] = useState('');
   const [amountText, setAmountText] = useState('');
   const [note, setNote] = useState('');
+  const [cashDirection, setCashDirection] = useState<'withdraw' | 'deposit'>('withdraw');
+  const [cashAmountText, setCashAmountText] = useState('');
+  const [cashNote, setCashNote] = useState('');
 
   const balance = owner ? bankingBalanceForCharacter(owner, bankTransferMessages) : 0;
+  const walletUsdCash = ownerDevices ? getWalletCashTotal(ownerDevices.wallet, 'USD') : 0;
+  const walletAccess = ownerDevices ? resolveWalletAccess(ownerDevices) : { ok: true, reason: '' };
+  const cashAmount = Math.round(Number(cashAmountText) * 100) / 100;
+  const cashAmountValid = Number.isFinite(cashAmount) && cashAmount > 0;
+  const cashMaxAvailable =
+    cashDirection === 'withdraw'
+      ? Math.max(0, Math.round(balance * 100) / 100)
+      : Math.max(0, Math.round(walletUsdCash * 100) / 100);
+  const cashInsufficient = cashAmountValid && cashAmount > cashMaxAvailable;
+  const canSubmitCash =
+    !!owner &&
+    !!onBankCashTransfer &&
+    walletAccess.ok &&
+    cashAmountValid &&
+    !cashInsufficient &&
+    !sendLocked &&
+    !isRunning;
+  const cashHint = sendLocked
+    ? 'Cash operations are locked for the Narrator. Select a character first.'
+    : !walletAccess.ok
+      ? walletAccess.reason
+      : cashInsufficient
+        ? cashDirection === 'withdraw'
+          ? 'Not enough bank balance to withdraw this amount.'
+          : 'Not enough physical cash in wallet.'
+        : undefined;
   const transactions = owner
     ? bankTransactionsForCharacter(owner, bankTransferMessages)
     : [];
@@ -175,6 +218,22 @@ export function PhoneBankingScreen({
     setRecipientKey(undefined);
     setAmountText('');
     setNote('');
+  }
+
+  function submitCashOperation() {
+    if (!canSubmitCash || !owner || !onBankCashTransfer) {
+      return;
+    }
+    const ok = onBankCashTransfer({
+      owner,
+      direction: cashDirection,
+      amount: cashAmount,
+      note: cashNote.trim() || undefined,
+    });
+    if (ok) {
+      setCashAmountText('');
+      setCashNote('');
+    }
   }
 
   // Characters currently in the user's banking / story list (excluding owner)
@@ -291,6 +350,131 @@ export function PhoneBankingScreen({
             </div>
           </div>
         </section>
+
+        {/* ATM Cash & Physical Wallet Section */}
+        {onBankCashTransfer && (
+          <section className="phone-banking-section" aria-label="Cash and ATM">
+            <div className="phone-banking-section-heading">
+              <div className="phone-banking-section-title-group">
+                <span className="phone-banking-section-icon" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="2" y="6" width="20" height="12" rx="2" />
+                    <circle cx="12" cy="12" r="3" />
+                    <path d="M6 12h.01M18 12h.01" />
+                  </svg>
+                </span>
+                <h4>ATM · Physical Wallet</h4>
+              </div>
+              <span
+                className="phone-banking-tx-filter-btn active"
+                title={walletAccess.ok ? 'Physical cash currently carried in wallet' : walletAccess.reason}
+              >
+                {walletAccess.ok
+                  ? `Cash: ${showBalance ? formatBankingAmount(walletUsdCash) : '••••••'}`
+                  : 'Wallet Unavailable'}
+              </span>
+            </div>
+
+            <div className="phone-banking-tx-filters" role="tablist" aria-label="Cash operation mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={cashDirection === 'withdraw'}
+                className={`phone-banking-tx-filter-btn${cashDirection === 'withdraw' ? ' active' : ''}`}
+                onClick={() => setCashDirection('withdraw')}
+              >
+                Withdraw Cash (Bank → Wallet)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={cashDirection === 'deposit'}
+                className={`phone-banking-tx-filter-btn${cashDirection === 'deposit' ? ' active' : ''}`}
+                onClick={() => setCashDirection('deposit')}
+              >
+                Deposit Cash (Wallet → Bank)
+              </button>
+            </div>
+
+            <div className="phone-banking-field">
+              <span>
+                {cashDirection === 'withdraw' ? 'Withdraw Amount ($)' : 'Deposit Amount ($)'}
+              </span>
+              <div className="phone-banking-amount-row">
+                <div className="phone-banking-amount-input-box">
+                  <span className="phone-banking-amount-prefix">$</span>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    aria-label={cashDirection === 'withdraw' ? 'Withdraw cash amount' : 'Deposit cash amount'}
+                    value={cashAmountText}
+                    onChange={(event) => setCashAmountText(event.target.value)}
+                    className="phone-banking-amount-input"
+                  />
+                </div>
+                <div className="phone-banking-quick-chips">
+                  {[20, 50, 100].map((preset) => (
+                    <button
+                      type="button"
+                      key={preset}
+                      className="phone-banking-quick-chip"
+                      onClick={() => {
+                        const current = Number(cashAmountText) || 0;
+                        const next = Math.round((current + preset) * 100) / 100;
+                        setCashAmountText(String(next));
+                      }}
+                      title={`Add $${preset}`}
+                    >
+                      +{preset}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="phone-banking-quick-chip"
+                    onClick={() => setCashAmountText(cashMaxAvailable > 0 ? String(cashMaxAvailable) : '')}
+                    disabled={cashMaxAvailable <= 0}
+                    title="Fill maximum available amount"
+                  >
+                    Max
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <label className="phone-banking-field">
+              <span>Memo (optional)</span>
+              <div className="phone-banking-input-wrapper">
+                <input
+                  type="text"
+                  placeholder={cashDirection === 'withdraw' ? 'ATM cash withdrawal' : 'ATM cash deposit'}
+                  value={cashNote}
+                  onChange={(event) => setCashNote(event.target.value)}
+                />
+              </div>
+            </label>
+
+            <button
+              type="button"
+              className="phone-banking-send-button"
+              disabled={!canSubmitCash}
+              onClick={submitCashOperation}
+            >
+              <span>
+                {cashDirection === 'withdraw'
+                  ? cashAmountValid
+                    ? `Withdraw ${formatBankingAmount(cashAmount)} to Wallet`
+                    : 'Withdraw Cash'
+                  : cashAmountValid
+                    ? `Deposit ${formatBankingAmount(cashAmount)} to Bank`
+                    : 'Deposit Cash'}
+              </span>
+            </button>
+            {cashHint && <span className="phone-banking-hint send-hint">{cashHint}</span>}
+          </section>
+        )}
 
         {/* Send Money Section */}
         <section className="phone-banking-section" aria-label="Send money">

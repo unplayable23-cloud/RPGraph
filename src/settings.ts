@@ -63,6 +63,8 @@ const defaultPhoneDesktopLayout: PhoneDesktopLayout = {
     notes: { column: 2, row: 3 },
     ai: { column: 2, row: 2 },
     plottwist: { column: 1, row: 3 },
+    marketplace: { column: 1, row: 4 },
+    crypto: { column: 2, row: 4 },
   },
 };
 const defaultPhoneDesktopIconSize: PhoneDesktopIconSize = 'large';
@@ -260,6 +262,41 @@ function validPhoneDesktopLayout(value: unknown): PhoneDesktopLayout {
       row: gridNumber(position.row, defaultPhoneDesktopLayout.apps[app].row, 1, phoneDesktopGridRows),
     };
   };
+  const resolvedBase = {
+    whatsup: appPosition('whatsup'),
+    gallery: appPosition('gallery'),
+    camera: appPosition('camera'),
+    banking: appPosition('banking'),
+    fotogram: appPosition('fotogram'),
+    onlyfriends: appPosition('onlyfriends'),
+    plottwist: appPosition('plottwist'),
+    notes: appPosition('notes'),
+    ai: appPosition('ai'),
+  };
+  const occupied = new Set(
+    Object.values(resolvedBase).map((pos) => `${pos.column}:${pos.row}`),
+  );
+  const migratedAppPosition = (app: 'marketplace' | 'crypto') => {
+    if (apps[app] && typeof apps[app] === 'object') {
+      const explicit = appPosition(app);
+      occupied.add(`${explicit.column}:${explicit.row}`);
+      return explicit;
+    }
+    const preferred = defaultPhoneDesktopLayout.apps[app];
+    if (!occupied.has(`${preferred.column}:${preferred.row}`)) {
+      occupied.add(`${preferred.column}:${preferred.row}`);
+      return preferred;
+    }
+    for (let row = 4; row <= phoneDesktopGridRows; row += 1) {
+      for (let column = 1; column <= 3; column += 1) {
+        if (!occupied.has(`${column}:${row}`)) {
+          occupied.add(`${column}:${row}`);
+          return { column, row };
+        }
+      }
+    }
+    return preferred;
+  };
   return {
     clock: {
       column: gridNumber(clock.column, defaultPhoneDesktopLayout.clock.column, 1, phoneDesktopGridColumns - 1),
@@ -268,15 +305,9 @@ function validPhoneDesktopLayout(value: unknown): PhoneDesktopLayout {
       height: gridNumber(clock.height, defaultPhoneDesktopLayout.clock.height, 1, 4),
     },
     apps: {
-      whatsup: appPosition('whatsup'),
-      gallery: appPosition('gallery'),
-      camera: appPosition('camera'),
-      banking: appPosition('banking'),
-      fotogram: appPosition('fotogram'),
-      onlyfriends: appPosition('onlyfriends'),
-      plottwist: appPosition('plottwist'),
-      notes: appPosition('notes'),
-      ai: appPosition('ai'),
+      ...resolvedBase,
+      marketplace: migratedAppPosition('marketplace'),
+      crypto: migratedAppPosition('crypto'),
     },
   };
 }
@@ -921,6 +952,12 @@ export function isAppSettings(value: unknown): value is AppSettings {
     (settings.options.defaultCharacterExportDestination === undefined ||
       settings.options.defaultCharacterExportDestination === 'npc-characters' ||
       settings.options.defaultCharacterExportDestination === 'account-npc-characters') &&
+    (settings.options.autoInventoryEnabled === undefined ||
+      typeof settings.options.autoInventoryEnabled === 'boolean') &&
+    (settings.options.autoNpcCaptureEnabled === undefined ||
+      typeof settings.options.autoNpcCaptureEnabled === 'boolean') &&
+    (settings.options.autoWhatsUpContactsEnabled === undefined ||
+      typeof settings.options.autoWhatsUpContactsEnabled === 'boolean') &&
     (!settings.layout ||
       (validChatPanelWidth(settings.layout.chatPanelWidth) !== undefined &&
         (settings.layout.bigScreenPanelWidth === undefined ||
@@ -1043,6 +1080,12 @@ type AppSettingsState = {
   setPhoneNotificationSwitchHintSeen: Dispatch<SetStateAction<boolean>>;
   defaultCharacterExportDestination: CharacterExportDestination;
   setDefaultCharacterExportDestination: Dispatch<SetStateAction<CharacterExportDestination>>;
+  autoInventoryEnabled: boolean;
+  setAutoInventoryEnabled: Dispatch<SetStateAction<boolean>>;
+  autoNpcCaptureEnabled: boolean;
+  setAutoNpcCaptureEnabled: Dispatch<SetStateAction<boolean>>;
+  autoWhatsUpContactsEnabled: boolean;
+  setAutoWhatsUpContactsEnabled: Dispatch<SetStateAction<boolean>>;
 };
 
 export function useAppSettings(): AppSettingsState {
@@ -1123,6 +1166,9 @@ export function useAppSettings(): AppSettingsState {
   const [phoneNotificationSwitchHintSeen, setPhoneNotificationSwitchHintSeen] = useState(false);
   const [defaultCharacterExportDestination, setDefaultCharacterExportDestination] =
     useState<CharacterExportDestination>(fallbackCharacterExportDestination);
+  const [autoInventoryEnabled, setAutoInventoryEnabled] = useState(true);
+  const [autoNpcCaptureEnabled, setAutoNpcCaptureEnabled] = useState(true);
+  const [autoWhatsUpContactsEnabled, setAutoWhatsUpContactsEnabled] = useState(true);
   const [settingsLoadComplete, setSettingsLoadComplete] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [settingsStatus, setSettingsStatus] = useState('');
@@ -1245,6 +1291,9 @@ export function useAppSettings(): AppSettingsState {
         setDefaultCharacterExportDestination(
           validCharacterExportDestination(result.settings.options.defaultCharacterExportDestination),
         );
+        setAutoInventoryEnabled(result.settings.options.autoInventoryEnabled ?? true);
+        setAutoNpcCaptureEnabled(result.settings.options.autoNpcCaptureEnabled ?? true);
+        setAutoWhatsUpContactsEnabled(result.settings.options.autoWhatsUpContactsEnabled ?? true);
         setChatPanelWidth(
           validChatPanelWidth(result.settings.layout?.chatPanelWidth) ?? defaultChatPanelWidth,
         );
@@ -1340,6 +1389,9 @@ export function useAppSettings(): AppSettingsState {
         aiInitiativeUsed,
         phoneNotificationSwitchHintSeen,
         defaultCharacterExportDestination,
+        autoInventoryEnabled,
+        autoNpcCaptureEnabled,
+        autoWhatsUpContactsEnabled,
       },
       layout: {
         chatPanelWidth,
@@ -1416,6 +1468,9 @@ export function useAppSettings(): AppSettingsState {
     aiInitiativeUsed,
     phoneNotificationSwitchHintSeen,
     defaultCharacterExportDestination,
+    autoInventoryEnabled,
+    autoNpcCaptureEnabled,
+    autoWhatsUpContactsEnabled,
     settingsLoaded,
     settingsRecoveryNotice,
     apiKeyStorageNotice,
@@ -1532,5 +1587,11 @@ export function useAppSettings(): AppSettingsState {
     setPhoneNotificationSwitchHintSeen,
     defaultCharacterExportDestination,
     setDefaultCharacterExportDestination,
+    autoInventoryEnabled,
+    setAutoInventoryEnabled,
+    autoNpcCaptureEnabled,
+    setAutoNpcCaptureEnabled,
+    autoWhatsUpContactsEnabled,
+    setAutoWhatsUpContactsEnabled,
   };
 }

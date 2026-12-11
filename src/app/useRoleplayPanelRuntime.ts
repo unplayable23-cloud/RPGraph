@@ -1,3 +1,4 @@
+import { withoutStoryUnfollows, withStorySocialFollows } from '../characters/storySocialFollows';
 import { measureUiWork, markUiEvent } from '../diagnostics/uiPerformance';
 import { usePanelNavigationState, usePanelNavigationReset } from '../navigation/usePanelNavigation';
 import { interactedNpcIds } from '../characters/messageExchanges';
@@ -141,6 +142,7 @@ type UseRoleplayPanelRuntimeOptions = {
   smoothChatAutoScrollMinSpeed: number;
   isRunning: boolean;
   commitNodes: (nodes: WorkflowNode[]) => void;
+  replaceMessages: (replacements: MessageRecord[]) => void;
   notifySystem: (level: 'info' | 'warning' | 'error', message: string) => void;
 };
 
@@ -159,6 +161,7 @@ export function useRoleplayPanelRuntime({
   smoothChatAutoScrollMinSpeed,
   isRunning,
   commitNodes,
+  replaceMessages,
   notifySystem,
 }: UseRoleplayPanelRuntimeOptions) {
   const messages = useMemo(() => phoneMessagesWithCurrentNames(storedMessages, appCharacters), [storedMessages, appCharacters]);
@@ -345,9 +348,22 @@ export function useRoleplayPanelRuntime({
     }
     return connections;
   }), [savedSocialConnectionsByCharacter, messages, appCharacters, socialDirectory]);
-  const socialConnectionsByCharacter = useMemo(() => measureUiWork('phone.authoredConnections', () => withAuthoredSocialConnections(
-    persistedSocialConnectionsByCharacter, appCharacters, socialDirectory.users,
-  )), [persistedSocialConnectionsByCharacter, appCharacters, socialDirectory.users]);
+  const socialConnectionsByCharacter = useMemo(() => measureUiWork('phone.authoredConnections', () => {
+    let connections = withAuthoredSocialConnections(persistedSocialConnectionsByCharacter, appCharacters, socialDirectory.users);
+    // Characters without authored relationships follow their whole cast on Fotogram by default.
+    for (const viewer of storyCharacters) {
+      if (viewer.relationships !== undefined) continue;
+      const storybook = storybooksByNodeId.get(viewer.storybookNodeId);
+      for (const contact of storyCharacters) {
+        if (contact.id === viewer.id) continue;
+        if (viewer.storybookNodeId === contact.storybookNodeId &&
+          !(storybook && rpStorybookPhoneContactAllowed(storybook, viewer.sourceId, contact.sourceId))) continue;
+        const user = socialDirectory.users.find((entry) => entry.characterId === contact.id && !!entry.handles.fotogram);
+        if (user) connections = withSocialConnectionAdded(connections, viewer.id, 'fotogram', user.id);
+      }
+    }
+    return withStorySocialFollows(connections, messages, appCharacters, socialDirectory.users);
+  }), [persistedSocialConnectionsByCharacter, appCharacters, storyCharacters, storybooksByNodeId, messages, socialDirectory.users]);
   const phoneCharacters = useMemo(
     () => measureUiWork('phone.runtimeCharacters', () => phoneRuntimeCharactersFromMessages(appCharacters, messages,
       new Set(Object.values(socialConnectionsByCharacter).flatMap((apps) => apps.whatsup ?? [])))),
@@ -363,29 +379,9 @@ export function useRoleplayPanelRuntime({
     interactedNpcIds(messages, appCharacters)), [appCharacters, messages]);
   const { characterColors, characterColorSlots, setCharacterColorSlots, characterColorStyle } =
     useCharacterColors(appCharacters, playerCharacters, interactedCharacterIds);
-  const fotogramContactsByCharacter = useMemo(
-    () => Object.fromEntries(storyCharacters.map((viewer) => [
-      viewer.id,
-      storyCharacters.flatMap((contact) => {
-        if (viewer.relationships !== undefined || viewer.id === contact.id) {
-          return [];
-        }
-        if (viewer.storybookNodeId !== contact.storybookNodeId) {
-          return [contact.id];
-        }
-        const storybook = storybooksByNodeId.get(viewer.storybookNodeId);
-        return storybook && rpStorybookPhoneContactAllowed(
-          storybook,
-          viewer.sourceId,
-          contact.sourceId,
-        )
-          ? [contact.id]
-          : [];
-      }),
-    ])),
-    [storyCharacters, storybooksByNodeId],
-  );
   function addSocialConnection(characterId: string, app: SocialAppKind, socialUserId: string) {
+    // Following by hand ends an unfollow the story told earlier.
+    replaceMessages(withoutStoryUnfollows(storedMessages, appCharacters, socialDirectory.users, characterId, app, socialUserId));
     setSocialConnectionsByCharacter((current) =>
       withSocialDirectoryConnectionAdded(
         current,
@@ -598,11 +594,11 @@ export function useRoleplayPanelRuntime({
     const imageOwner = storybook?.characters.find(
       (entry) => entry.id === viewedPhoneCharacter?.sourceId,
     );
-    const images = phoneImagesWithCurrentSenders(imageOwner?.images.map(chatAttachmentFromStorybookImage) ?? [], appCharacters);
+    const images = phoneImagesWithCurrentSenders(imageOwner?.images.map(chatAttachmentFromStorybookImage) ?? [], appCharacters, messages);
     return imageUploadVisionEnabled
       ? images
       : images.filter((image) => image.description?.trim());
-  }, [appCharacters, imageUploadVisionEnabled, storybooksByNodeId, viewedPhoneCharacter]);
+  }, [appCharacters, imageUploadVisionEnabled, messages, storybooksByNodeId, viewedPhoneCharacter]);
 
   function rememberChatCharacter(characterId: string) {
     setRecentChatCharacterIds((current) => [
@@ -660,6 +656,7 @@ export function useRoleplayPanelRuntime({
     if (!viewer || viewer.id === contact.id || contact.whatsUpAliasOf?.sourceId === viewer.sourceId) {
       return false;
     }
+    if (contact.contactOwnerIds?.includes(viewer.sourceId)) return true;
     // A shared link reveals exactly the name it carried: the real account or the second name.
     const sharedPhoneIds = socialConnectionIds(socialConnectionsByCharacter, viewer.id, 'whatsup', appCharacters);
     const contactAccountId = whatsUpAccountId(contact);
@@ -1822,7 +1819,6 @@ export function useRoleplayPanelRuntime({
     socialLikesByAccount,
     setSocialLikesByAccount,
     socialDirectoryUsers: socialDirectory.users,
-    fotogramContactsByCharacter,
     dynamicSocialUsers: socialDirectory.dynamicUsers,
     setDynamicSocialUsers,
     socialConnectionsByCharacter,

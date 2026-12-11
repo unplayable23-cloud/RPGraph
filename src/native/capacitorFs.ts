@@ -72,3 +72,36 @@ export const capacitorFs: NativeFs = {
     });
   },
 };
+
+const deviceKeyFile = 'rpgraph-device-secret.key';
+
+export type NativeDeviceKeyStore = {
+  readKey: () => Promise<string | null>;
+  writeKey: (encoded: string) => Promise<void>;
+};
+
+/** Stored in Library/NoCloud so iOS excludes the device key from iCloud and device backups. */
+export const capacitorDeviceKeyStore: NativeDeviceKeyStore = {
+  readKey: async () => {
+    try {
+      const result = await Filesystem.readFile({
+        path: deviceKeyFile,
+        directory: Directory.LibraryNoCloud,
+        encoding: Encoding.UTF8,
+      });
+      const text = typeof result.data === 'string' ? result.data : await result.data.text();
+      return text.trim() || null;
+    } catch {
+      return null;
+    }
+  },
+  writeKey: async (encoded) => {
+    await Filesystem.writeFile({
+      path: deviceKeyFile,
+      data: encoded,
+      directory: Directory.LibraryNoCloud,
+      encoding: Encoding.UTF8,
+      recursive: true,
+    });
+  },
+};

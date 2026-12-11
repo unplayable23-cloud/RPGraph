@@ -7,6 +7,7 @@ import { storybookNeedsUpdate } from '../nodes/rp-storybook/model';
 import type { Character } from './character';
 import { appCharactersFromRegistry } from './appRuntime';
 import { buildCharacterRegistry, type CharacterRegistryEntry } from './registry';
+import type { StoryContactAcquisition } from './storyContacts';
 import { captureNpcParticipants, npcSnapshotEntries, type NpcParticipantSnapshots } from './npcParticipants';
 
 /** Reciprocal DMs connect their endpoints; a shared account belongs only to its recipient. */
@@ -19,6 +20,16 @@ export function messageContactGrants(messages: MessageRecord[], characters: Stor
   };
   for (const { owner, link } of automaticAccountLinkGrants(messages, characters)) {
     if (link.app !== 'matchme' && link.app !== 'banking' && !reachedByWhatsUpAlias(link)) add(owner.sourceId, link.characterId, link.app);
+  }
+  const knownIds = new Set(characters.map((character) => character.sourceId));
+  for (const message of messages) {
+    for (const acquisition of message.storyContactAcquisitions ?? []) {
+      const ownerId = acquisition.ownerCharacterId;
+      const targetId = acquisition.targetCharacterId;
+      if (!knownIds.has(ownerId) || !targetId || !knownIds.has(targetId)) continue;
+      add(ownerId, targetId, 'whatsup');
+      if (acquisition.reciprocal) add(targetId, ownerId, 'whatsup');
+    }
   }
   return grants;
 }
@@ -42,8 +53,12 @@ export function acquireMessageContacts(nodes: WorkflowNode[], snapshots: NpcPart
   const registry = buildCharacterRegistry([...registryEntries, ...npcSnapshotEntries(snapshots)]);
   const characters = appCharactersFromRegistry(registry);
   const grants = messageContactGrants(messages, characters);
+  const contactParticipantIds = messages.flatMap((message) => (message.storyContactAcquisitions ?? [])
+    .flatMap((acquisition) => [acquisition.ownerCharacterId, acquisition.targetCharacterId])
+    .filter((id): id is string => Boolean(id)));
   let participants = captureNpcParticipants(snapshots, registryEntries,
-    interactedNpcIds(messages, characters).map((id) => ({ kind: 'character', id })));
+    [...new Set([...interactedNpcIds(messages, characters), ...contactParticipantIds])]
+      .map((id) => ({ kind: 'character' as const, id })));
   if (!grants.length) return { nodes, participants };
   const storybookIds = new Set(registry.characters.filter((entry) => entry.provenance.tier === 'storybook').map((entry) => entry.character.id));
   for (const [id, snapshot] of Object.entries(participants)) {
@@ -73,6 +88,30 @@ export function acquireMessageContacts(nodes: WorkflowNode[], snapshots: NpcPart
     return { ...node, data: { ...node.data, storybookJson: JSON.stringify({ ...book, characters }, null, 2) } };
   });
   return { nodes: changed ? nextNodes : nodes, participants };
+}
+
+/** Untick WhatsUp on Storybook characters for story contacts the player unlinked. NPC copies follow their messages. */
+export function retractStoryContacts(nodes: WorkflowNode[], contacts: StoryContactAcquisition[]) {
+  const added = contacts.filter((contact) => contact.addedContact && contact.targetCharacterId);
+  if (!added.length) return nodes;
+  return nodes.map((node) => {
+    if (!isStorybookSourceNode(node) || !node.data.storybookJson || storybookNeedsUpdate(node.data.storybookJson)) return node;
+    const book = JSON.parse(node.data.storybookJson) as { characters: Character[] };
+    let changed = false;
+    const characters = book.characters.map((character) => {
+      const targets = new Set(added.filter((contact) => contact.ownerCharacterId === character.id)
+        .map((contact) => contact.targetCharacterId));
+      if (!character.relationships?.some((entry) => targets.has(entry.characterId) && entry.apps.whatsup)) return character;
+      changed = true;
+      return { ...character, relationships: character.relationships.flatMap((entry) => {
+        if (!targets.has(entry.characterId)) return [entry];
+        const apps = { ...entry.apps };
+        delete apps.whatsup;
+        return entry.description.trim() || Object.values(apps).some(Boolean) ? [{ ...entry, apps }] : [];
+      }) };
+    });
+    return changed ? { ...node, data: { ...node.data, storybookJson: JSON.stringify({ ...book, characters }, null, 2) } } : node;
+  });
 }
 
 /** Retract only message-owned NPC app flags when an answer is removed or replaced. */

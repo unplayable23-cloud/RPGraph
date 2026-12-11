@@ -2,9 +2,10 @@ import type { StorybookCharacter } from '../storybook/runtime';
 import type { ChatImageAttachment, MessageRecord } from '../types';
 import { whatsUpAccountId, whatsUpAliasAccountId } from '../characters/messageIdentity';
 import { normalizePhoneName } from './phoneMessages';
+import { currentStoryContacts } from '../characters/storyContacts';
 
 /** Current public name per WhatsUp account ID; an ID shared by several characters names nobody. */
-function currentWhatsUpNames(characters: StorybookCharacter[]) {
+function currentWhatsUpNames(characters: StorybookCharacter[], history: MessageRecord[]) {
   const names = new Map<string, string | undefined>();
   const add = (id: string, name: string) => names.set(id, names.has(id) ? undefined : name);
   for (const character of characters) {
@@ -12,21 +13,33 @@ function currentWhatsUpNames(characters: StorybookCharacter[]) {
     const alias = character.apps?.whatsup?.alias?.name.trim();
     if (alias) add(whatsUpAliasAccountId(character), alias);
   }
+  for (const contact of currentStoryContacts(history)) {
+    if (names.has(contact.contactAccountId)) continue;
+    names.set(contact.contactAccountId,
+      characters.find((character) => character.sourceId === contact.targetCharacterId)?.name ?? contact.contactName);
+  }
   return names;
 }
 
 /** Gallery labels follow a renamed sender account, like its chat thread; a removed account keeps its recorded name. */
-export function phoneImagesWithCurrentSenders(images: ChatImageAttachment[], characters: StorybookCharacter[]): ChatImageAttachment[] {
-  const names = currentWhatsUpNames(characters);
+export function phoneImagesWithCurrentSenders(
+  images: ChatImageAttachment[], characters: StorybookCharacter[], messages: MessageRecord[] = [],
+): ChatImageAttachment[] {
+  const names = currentWhatsUpNames(characters, messages);
   return images.map((image) => {
     const name = image.receivedFrom && names.get(image.receivedFromAccountId ?? '');
     return name && name !== image.receivedFrom ? { ...image, receivedFrom: name } : image;
   });
 }
 
-/** Resolve stored participants by stable identity without rewriting dialogue or shared link tokens. */
-export function phoneMessagesWithCurrentNames(messages: MessageRecord[], characters: StorybookCharacter[]): MessageRecord[] {
-  const names = currentWhatsUpNames(characters);
+/**
+ * Resolve stored participants by stable identity without rewriting dialogue or shared link tokens.
+ * Pass the full history when renaming an excerpt: a contact may have been learned outside it.
+ */
+export function phoneMessagesWithCurrentNames(
+  messages: MessageRecord[], characters: StorybookCharacter[], history: MessageRecord[] = messages,
+): MessageRecord[] {
+  const names = currentWhatsUpNames(characters, history);
   const phones = new Map<number, MessageRecord>();
   let changed = false;
   const current = messages.map((message) => {

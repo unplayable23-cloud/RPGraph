@@ -30,6 +30,7 @@ function harness(result = { fileName: 'game.json', name: 'Game', filePath: '/fil
     saveSession: vi.fn(async () => result), saveStorybook: vi.fn(async () => result),
     saveCurrentSession: vi.fn(async () => result),
     saveRpgraphFileToPath: vi.fn(async () => ({ ...result, canceled: false })),
+    deleteFile: vi.fn(async (fileName: string) => ({ fileName })),
     listFiles: vi.fn(async () => []),
     saveStartTarget: vi.fn(async () => {}),
     loadStartDialogState: vi.fn(async () => ({ workflowFileName: 'game.json', targetFileName: '' })),
@@ -559,4 +560,71 @@ it('does not change the remembered start target before an overwrite is confirmed
   await render().saveStorybook();
   expect(bridge.saveStartTarget).not.toHaveBeenCalled();
   expect(render().sessionOverwritePending).toBe(true);
+});
+
+const saved = (name: string) => ({ fileName: `${name}.json`, name, filePath: `/files/saves/${name}.json` });
+
+it('keeps one encrypted recovery file per game and removes it after a manual save', async () => {
+  setAccountSession('account-secret');
+  const { render, bridge } = harness(saved('Game (Recovery)'));
+
+  // Two triggers at once (timer and app going to the background) must share one file.
+  expect(await Promise.all([render().saveRecoverySession(), render().saveRecoverySession()])).toEqual([true, true]);
+  expect(bridge.saveSession.mock.calls).toEqual([
+    ['Game (Recovery)', {}, 'encrypted', 'account-secret', false],
+    ['Game (Recovery)', {}, 'encrypted', 'account-secret', true],
+  ]);
+
+  bridge.saveSession.mockResolvedValueOnce(saved('My Story'));
+  render().requestSaveSession();
+  await render().saveSession();
+  expect(bridge.deleteFile.mock.calls).toEqual([['Game (Recovery).json', 'saves']]);
+});
+
+it('never overwrites or deletes the recovery file of another game', async () => {
+  const { render, bridge } = harness(saved('Story B'));
+  bridge.listFiles.mockResolvedValue([{ type: 'session', ...saved('Game (Recovery)') }] as never);
+  await render().refreshFiles();
+  render().requestSaveSession();
+  await render().saveSession();
+  expect(bridge.deleteFile).not.toHaveBeenCalled();
+
+  bridge.saveSession.mockClear();
+  bridge.saveSession
+    .mockResolvedValueOnce({ ...saved('Story B (Recovery)'), conflict: true } as never)
+    .mockResolvedValueOnce(saved('Story B (Recovery) - 2'));
+  expect(await render().saveRecoverySession()).toBe(true);
+  expect(bridge.saveSession.mock.calls.map((call) => [(call as unknown[])[0], (call as unknown[])[4]])).toEqual([
+    ['Story B (Recovery)', false],
+    ['Story B (Recovery) - 2', false],
+  ]);
+
+  // Opening another game leaves the file behind for later.
+  render().detachRecoverySession();
+  render().requestSaveSession();
+  await render().saveSession();
+  expect(bridge.deleteFile).not.toHaveBeenCalled();
+});
+
+it('continues an opened recovery file as an unsaved game', async () => {
+  const { render, bridge } = harness(saved('Story A (Recovery)'));
+  expect(await render().loadStoredFile('Story A (Recovery).json')).toBe(true);
+  expect(render().activeSessionFileName).toBeNull();
+  await render().saveRecoverySession();
+  expect(bridge.saveSession).toHaveBeenCalledWith('Story A (Recovery)', {}, 'plain', '', true);
+
+  bridge.saveSession.mockResolvedValueOnce(saved('Story A'));
+  render().requestSaveSession();
+  await render().saveSession();
+  expect(bridge.deleteFile).toHaveBeenCalledWith('Story A (Recovery).json', 'saves');
+});
+
+it('reports a failed recovery autosave', async () => {
+  const { render, bridge, options } = harness(saved('Game (Recovery)'));
+  bridge.saveSession.mockRejectedValueOnce(new Error('disk full'));
+  expect(await render().saveRecoverySession()).toBe(false);
+  expect(render().recoveryFailed).toBe(true);
+  expect(options.notifySystem).toHaveBeenCalledWith('error', expect.stringContaining('disk full'));
+  expect(await render().saveRecoverySession()).toBe(true);
+  expect(render().recoveryFailed).toBe(false);
 });

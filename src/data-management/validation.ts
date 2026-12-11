@@ -2,6 +2,8 @@ import { isSocialPostModeration } from '../chat/socialModeration';
 import { isMatchMeAction } from '../chat/matchMeActions';
 import { validCharacterColorSlots } from '../chat/characterColors';
 import { validAccountLinkBindings } from '../chat/accountLinks';
+import { validStoryContactAcquisitions } from '../characters/storyContacts';
+import { validStorySocialFollows } from '../characters/storySocialFollows';
 import { parseNpcParticipantSnapshots } from '../characters/npcParticipants';
 import { parseImportedNpcSnapshots } from '../characters/externalNpcs';
 import { createMediaPoolReader } from './mediaPool';
@@ -297,6 +299,8 @@ function isTimelineEntry(value: unknown): value is TimelineEntry {
       validSocialReactions &&
       validSocialDirectMessage &&
       validAccountLinkBindings(value.accountLinks) &&
+      validStoryContactAcquisitions(value.storyContactAcquisitions) &&
+      validStorySocialFollows(value.storySocialFollows) &&
       (value.matchMeMatch === undefined || isMatchMeMatch(value.matchMeMatch)) &&
       (value.matchMeAction === undefined || isMatchMeAction(value.matchMeAction)) &&
       validCreatedPhoneNote &&

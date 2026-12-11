@@ -149,7 +149,6 @@ type PhoneSocialFeedScreenProps = {
   /** Liked post ids per "characterId/app" account (persisted in the RP save). */
   socialLikesByAccount: Record<string, string[]>;
   socialDirectoryUsers: SocialDirectoryUser[];
-  fotogramContactsByCharacter: Record<string, string[]>;
   socialConnectionsByCharacter: SocialConnectionsByCharacter;
   onAddSocialConnection: (
     characterId: string,
@@ -263,7 +262,6 @@ export function PhoneSocialFeedScreen({
   socialImageById,
   socialLikesByAccount,
   socialDirectoryUsers,
-  fotogramContactsByCharacter,
   socialConnectionsByCharacter,
   onAddSocialConnection,
   onlyFriendsPurchasesByCharacter,
@@ -395,18 +393,9 @@ export function PhoneSocialFeedScreen({
     app.id,
     storyCharacters,
   );
-  const defaultFotogramUserIds = app.id === 'fotogram' && owner
-    ? (fotogramContactsByCharacter[owner.id] ?? []).flatMap((characterId) => {
-        const user = socialDirectoryUsers.find((entry) =>
-          entry.characterId === characterId && !!entry.handles.fotogram
-        );
-        return user ? [user.id] : [];
-      })
-    : [];
-  const connectedSocialUserIds = [...new Set([
-    ...defaultFotogramUserIds,
-    ...savedSocialUserIds.map((id) => resolveSocialDirectoryUser(socialDirectoryUsers, id)?.id ?? id),
-  ])];
+  const connectedSocialUserIds = [...new Set(
+    savedSocialUserIds.map((id) => resolveSocialDirectoryUser(socialDirectoryUsers, id)?.id ?? id),
+  )];
   const connectedSocialUsers = connectedSocialUserIds.flatMap((socialUserId) => {
     const user = resolveSocialDirectoryUser(socialDirectoryUsers, socialUserId);
     return user?.handles[app.id] ? [user] : [];

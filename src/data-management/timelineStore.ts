@@ -168,6 +168,8 @@ function messageToTimelineEntry(
     socialThreadAction: message.socialThreadAction,
     socialReactions: message.socialReactions,
     accountLinks: message.accountLinks,
+    storyContactAcquisitions: message.storyContactAcquisitions,
+    storySocialFollows: message.storySocialFollows,
     socialDirectMessage: message.socialDirectMessage,
     matchMeMatch: message.matchMeMatch,
     matchMeAction: message.matchMeAction,

@@ -5,10 +5,12 @@ import {
   buildNpcCapturePrompt,
   buildNpcCaptureTurnText,
   buildNpcPortraitPrompt,
+  detectTurnNpcAndContacts,
   detectTurnNpcCandidates,
   filterNpcCandidates,
   normalizeCandidateName,
   parseNpcCandidates,
+  parseTurnNpcCaptureAnalysis,
   saveNpcCandidateToLibrary,
   saveNpcCandidateWithOptionalPortrait,
   type NpcCandidate,
@@ -92,6 +94,42 @@ describe('parseNpcCandidates', () => {
   });
 });
 
+describe('turn NPC and contact analysis', () => {
+  const number = '+1 330 555 0184';
+  const reply = JSON.stringify({
+    candidates: [{ name: 'Byron Castella', spoke: true, confidence: 'high' }],
+    contacts: [{ ownerName: 'Randy Rorke', contactName: "Joe's Garage", phoneNumber: number, confidence: 'high' }],
+    numberIntroductions: [{ ownerName: 'Randy Rorke', characterName: 'Byron Castella', phoneNumber: number, confidence: 'high' }],
+  });
+
+  it('keeps only explicitly mentioned phone numbers in extracted contact records', () => {
+    expect(parseTurnNpcCaptureAnalysis(reply, `Randy finds ${number} on Maps.`)).toMatchObject({
+      contacts: [{ ownerName: 'Randy Rorke', contactName: "Joe's Garage", phoneNumber: '+13305550184' }],
+      numberIntroductions: [{ ownerName: 'Randy Rorke', characterName: 'Byron Castella', phoneNumber: '+13305550184' }],
+    });
+    // Made-up digits are dropped, the contact is not; an introduction needs its real number.
+    expect(parseTurnNpcCaptureAnalysis(reply, "Randy finds Joe's Garage on Maps.")).toMatchObject({
+      contacts: [{ contactName: "Joe's Garage", phoneNumber: undefined }], numberIntroductions: [] });
+    // A country code may be present on one side only.
+    expect(parseTurnNpcCaptureAnalysis(reply, 'The listing says (330) 555-0184.')?.contacts[0].phoneNumber).toBe('+13305550184');
+  });
+
+  it('returns the suggestions and contact records from one helper call', async () => {
+    const complete = vi.fn(async () => ({ text: reply }));
+    const result = await detectTurnNpcAndContacts({
+      outputText: `Randy finds ${number}.`,
+      knownNames: [],
+      storyCharacters: ['Randy Rorke', 'Earl Pruitt'],
+      nodeLlm: { complete } as unknown as NodeLlmApi,
+      connectionId: 'conn-1',
+    });
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(result.candidates.map((entry) => entry.name)).toEqual(['Byron Castella']);
+    expect(result.contacts).toHaveLength(1);
+    expect(result.numberIntroductions).toHaveLength(1);
+  });
+});
+
 describe('detectTurnNpcCandidates', () => {
   it('suggests nobody and warns nothing when the model found nobody', async () => {
     const warnings: string[] = [];
@@ -162,6 +200,14 @@ describe('buildNpcCapturePrompt', () => {
     expect(prompt).toMatch(/phone|whatsup|chat message/i);
     expect(prompt).toMatch(/unknown.*number/i);
     expect(prompt).toMatch(/not listed/i);
+  });
+
+  it('asks for confirmed contact acquisitions and number introductions in the same analysis', () => {
+    const prompt = buildNpcCapturePrompt('Randy confirms he found Earl on Maps.', [], ['Randy Rorke', 'Earl Pruitt'], 'I search Google Maps.');
+    expect(prompt).toContain('I search Google Maps.');
+    expect(prompt).toContain('public listing');
+    expect(prompt).toContain('numberIntroductions');
+    expect(prompt).toContain('Randy Rorke, Earl Pruitt');
   });
 });
 
@@ -311,6 +357,7 @@ describe('saveNpcCandidateToLibrary and saveNpcCandidateWithOptionalPortrait', (
     expect(result).toEqual({
       saved: true,
       portraitAttached: false,
+      characterId: expect.any(String),
       portraitError: 'ComfyUI offline',
     });
     expect(saveCharacter).toHaveBeenCalledTimes(1);
@@ -328,7 +375,7 @@ describe('saveNpcCandidateToLibrary and saveNpcCandidateWithOptionalPortrait', (
       generatePortrait,
     });
 
-    expect(result).toEqual({ saved: true, portraitAttached: true });
+    expect(result).toMatchObject({ saved: true, portraitAttached: true, characterId: expect.any(String) });
     expect(saveCharacter).toHaveBeenCalledTimes(2);
     expect(saveCharacter.mock.calls[0]?.[4]).toBe(false);
     expect(saveCharacter.mock.calls[1]?.[4]).toBe(true);
@@ -351,7 +398,7 @@ describe('saveNpcCandidateToLibrary and saveNpcCandidateWithOptionalPortrait', (
       generatePortrait,
     });
 
-    expect(result).toEqual({ saved: true, portraitAttached: true });
+    expect(result).toMatchObject({ saved: true, portraitAttached: true, characterId: expect.any(String) });
     expect(saveCharacter).toHaveBeenCalledTimes(2);
     expect(saveCharacter.mock.calls[0]?.[0]).toBe('Officer Miller');
     expect(saveCharacter.mock.calls[1]?.[0]).toBe('enc_9f3a2b1c.json');

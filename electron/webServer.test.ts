@@ -179,10 +179,61 @@ describe('webServer & webRpgraphBridge hardening and parity', () => {
     expect(parsedPublic.authToken).toBeUndefined();
     expect(parsedPublic.pairingUrl).toBeUndefined();
 
-    // 6. Token rotates on server restart
+    // 6. Unauthenticated /webRpgraphBridge.js NEVER leaks authToken
+    const unauthBridge = await httpRequest({
+      port: 3150,
+      path: '/webRpgraphBridge.js',
+      method: 'GET',
+    });
+    expect(unauthBridge.status).toBe(200);
+    expect(unauthBridge.body).not.toContain(status.authToken);
+    expect(unauthBridge.body).toContain('__RPGRAPH_AUTH_REQUIRED__');
+
+    // 7. Pairing via /?token= sets persistent HttpOnly cookie, and cookie-authenticated
+    //    /webRpgraphBridge.js + /api/ipc succeed even with a stale query token
+    const pairedIndex = await httpRequest({
+      port: 3150,
+      path: `/?token=${status.authToken}`,
+      method: 'GET',
+    });
+    expect(pairedIndex.status).toBe(200);
+    const setCookieHeader = String(pairedIndex.headers['set-cookie']?.[0] ?? '');
+    expect(setCookieHeader).toContain(`rpgraph_token=${status.authToken}`);
+    expect(setCookieHeader).toContain('HttpOnly');
+    expect(setCookieHeader).toContain('Max-Age=31536000');
+
+    const authedBridge = await httpRequest({
+      port: 3150,
+      path: '/webRpgraphBridge.js',
+      method: 'GET',
+      headers: { Cookie: `rpgraph_token=${status.authToken}` },
+    });
+    expect(authedBridge.status).toBe(200);
+    expect(authedBridge.body).toContain(status.authToken);
+
+    // 8. Token persists across normal restarts so paired phones keep working,
+    //    and rotates when rotateToken: true is requested
     await activeServer.stop();
-    const nextStatus = await activeServer.start({ port: 3150, host: '127.0.0.1' });
-    expect(nextStatus.authToken).not.toBe(status.authToken);
+    const restartedStatus = await activeServer.start({ port: 3150, host: '127.0.0.1' });
+    expect(restartedStatus.authToken).toBe(status.authToken);
+
+    const rotatedStatus = await activeServer.start({
+      port: 3150,
+      host: '127.0.0.1',
+      rotateToken: true,
+    });
+    expect(rotatedStatus.authToken).toMatch(/^[0-9a-f]{64}$/);
+    expect(rotatedStatus.authToken).not.toBe(status.authToken);
+
+    // Old cookie is immediately rejected after rotation
+    const revokedRpc = await httpRequest({
+      port: 3150,
+      path: '/api/ipc',
+      method: 'POST',
+      headers: { Cookie: `rpgraph_token=${status.authToken}` },
+      body: { channel: 'settings:load', args: [] },
+    });
+    expect(revokedRpc.status).toBe(401);
   });
 
   it('isolates streaming SSE events per clientId while broadcasting global events (P0-2)', async () => {

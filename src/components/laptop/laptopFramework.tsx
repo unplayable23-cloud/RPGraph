@@ -18,6 +18,8 @@ export type LaptopContext = {
   rpWeekdayLanguage: RpWeekdayLanguage;
   /** One fast model call; absent when no text connection is set up. */
   complete?: (label: string, prompt: string) => Promise<string>;
+  /** Writes one browser page with the model chosen for the Laptop Browser. */
+  writeWebPage?: (prompt: string) => Promise<string>;
   /** The character's Storybook gallery (the same images as the phone Gallery). */
   galleryImages: ChatImageAttachment[];
   rpEvents: RpAppointment[];

@@ -20,6 +20,13 @@ it('roundtrips generated speaker examples and rejects truncated rows', () => {
   );
 });
 
+it.each(['  ', ''])('keeps every row when the model declares too few (indent "%s")', (indent) => {
+  const rows = [1, 2, 3, 4, 5, 6].map((quoteId) => `${indent}${quoteId},1`).join('\n');
+  expect(parseOutputSpeakerResponse(`dialogue[5]{quoteId,speakerId}:\n${rows}`, 'toon')).toEqual({
+    dialogue: [1, 2, 3, 4, 5, 6].map((quoteId) => ({ quoteId, speakerId: 1 })),
+  });
+});
+
 it('parses TOON speaker replies with unindented rows, blank lines, fences, or leading prose', () => {
   expect(
     parseOutputSpeakerResponse('dialogue[2]{quoteId,speakerId}:\n1,0\n2,3', 'toon'),

@@ -14,7 +14,7 @@ import { PhoneDatingScreen } from './phone-dating/PhoneDatingScreen';
 import { PhoneAppListResizer } from './PhoneAppListResizer';
 import { appDialogCoversPhone } from './phoneEscape';
 import { usePhoneAppListScaleStyle } from './phoneAppListScale';
-import { phoneCharacterAvatarDataUrl, whatsUpAliasContact } from '../chat/phoneCharacters';
+import { phoneCharacterAvatarDataUrl, whatsUpAliasContact, type PhoneRuntimeCharacter } from '../chat/phoneCharacters';
 import type { DatingProfile } from '../chat/datingProfile';
 import {
   Fragment,
@@ -62,6 +62,11 @@ import { phoneReplyVisibleText } from '../chat/phoneReplies';
 import { PhoneImagePicker } from './PhoneImagePicker';
 import { PhoneGalleryScreen } from './PhoneGalleryScreen';
 import { PhoneBankingScreen } from './PhoneBankingScreen';
+import { PhoneMarketplaceScreen } from './PhoneMarketplaceScreen';
+import { PhoneCryptoScreen } from './PhoneCryptoScreen';
+import { emptyCharacterDevices, type CharacterDevices } from '../devices/deviceInventory';
+import type { MarketplacePaymentMethod } from '../devices/marketplaceData';
+import { initialCryptoMarket, type CryptoMarket, type CryptoSymbol } from '../devices/cryptoData';
 import { PhoneNotesScreen } from './PhoneNotesScreen';
 import { PhoneChatGpdScreen } from './PhoneChatGpdScreen';
 import type { ChatGpdPhoneApp } from '../chat/useChatGpdPhoneApp';
@@ -94,7 +99,7 @@ import wallpaper1Url from '../assets/wallpapers/Wallpaper 1.jpg';
 import wallpaper2Url from '../assets/wallpapers/Wallpaper 2.jpg';
 
 type PhoneContact = {
-  character: StorybookCharacter;
+  character: PhoneRuntimeCharacter;
   color: string;
   conversationKey: string;
   latestPhoneId: number;
@@ -115,12 +120,14 @@ type UnreadPhoneConversation = {
 
 type PhoneScreen =
   | 'desktop' | 'whatsup' | 'gallery' | 'chat-gallery' | 'camera' | 'banking'
-  | 'fotogram' | 'onlyfriends' | 'notes' | 'ai' | 'plottwist';
+  | 'fotogram' | 'onlyfriends' | 'notes' | 'ai' | 'plottwist' | 'marketplace' | 'crypto';
 
-type PhoneDesktopAppId = 'whatsup' | 'gallery' | 'camera' | 'banking' | 'fotogram' | 'onlyfriends' | 'notes' | 'ai' | 'plottwist';
+type PhoneDesktopAppId =
+  | 'whatsup' | 'gallery' | 'camera' | 'banking' | 'fotogram' | 'onlyfriends'
+  | 'notes' | 'ai' | 'plottwist' | 'marketplace' | 'crypto';
 
 const phoneDesktopAppIds: readonly PhoneDesktopAppId[] =
-  ['whatsup', 'gallery', 'camera', 'banking', 'fotogram', 'onlyfriends', 'notes', 'ai', 'plottwist'];
+  ['whatsup', 'gallery', 'camera', 'banking', 'fotogram', 'onlyfriends', 'notes', 'ai', 'plottwist', 'marketplace', 'crypto'];
 
 const defaultPhoneWallpapers: ChatImageAttachment[] = [
   {
@@ -179,6 +186,7 @@ type PhonePanelProps = {
   storyCharacters: StorybookCharacter[];
   characterColors: Map<string, string>;
   selectedPhoneContact?: PhoneContact;
+  onUnlinkNumber?: (accountId: string) => void;
   selectedCharacter?: StorybookCharacter;
   selectedCharacterPlayable?: boolean;
   selectedPhoneConversation: MessageRecord[];
@@ -290,6 +298,36 @@ type PhonePanelProps = {
     amount: number;
     note: string;
   }) => void;
+  ownerDevices?: CharacterDevices;
+  onBankCashTransfer?: (request: {
+    owner: StorybookCharacter;
+    direction: 'withdraw' | 'deposit';
+    amount: number;
+    note?: string;
+  }) => boolean;
+  onBuyMarketplaceListing?: (request: {
+    owner: StorybookCharacter;
+    listingId: string;
+    paymentMethod: MarketplacePaymentMethod;
+  }) => boolean;
+  onSellMarketplaceItem?: (request: {
+    owner: StorybookCharacter;
+    itemId: string;
+    price: number;
+    paymentMethod: MarketplacePaymentMethod;
+  }) => boolean;
+  onRefreshMarketplaceListings?: (query: string) => Promise<void>;
+  cryptoMarket?: CryptoMarket;
+  onBuyCrypto?: (request: {
+    owner: StorybookCharacter;
+    symbol: CryptoSymbol;
+    usdAmount: number;
+  }) => boolean;
+  onSellCrypto?: (request: {
+    owner: StorybookCharacter;
+    symbol: CryptoSymbol;
+    units: number;
+  }) => boolean;
   onTransferOnlyFriendsWallet: (request: {
     owner: StorybookCharacter;
     direction: 'top-up' | 'withdraw';
@@ -332,7 +370,6 @@ type PhonePanelProps = {
   socialImageById: (imageId: string, ownerId?: string) => ChatImageAttachment | undefined;
   socialLikesByAccount: Record<string, string[]>;
   socialDirectoryUsers: SocialDirectoryUser[];
-  fotogramContactsByCharacter: Record<string, string[]>;
   socialConnectionsByCharacter: SocialConnectionsByCharacter;
   onAddSocialConnection: (
     characterId: string,
@@ -380,6 +417,7 @@ export function PhonePanel({
   storyCharacters,
   characterColors,
   selectedPhoneContact,
+  onUnlinkNumber,
   selectedCharacter,
   selectedCharacterPlayable = true,
   selectedPhoneConversation,
@@ -458,6 +496,14 @@ export function PhonePanel({
   bankingContactNames,
   onAddBankingContact,
   onSendBankTransfer,
+  ownerDevices,
+  onBankCashTransfer,
+  onBuyMarketplaceListing,
+  onSellMarketplaceItem,
+  onRefreshMarketplaceListings,
+  cryptoMarket,
+  onBuyCrypto,
+  onSellCrypto,
   onTransferOnlyFriendsWallet,
   socialMediaMessages,
   onSubmitSocialPost,
@@ -476,7 +522,6 @@ export function PhonePanel({
   socialImageById,
   socialLikesByAccount,
   socialDirectoryUsers,
-  fotogramContactsByCharacter,
   socialConnectionsByCharacter,
   onAddSocialConnection,
   onToggleSocialLike,
@@ -993,6 +1038,44 @@ export function PhonePanel({
         }}
         onAddBankingContact={onAddBankingContact}
         onSendBankTransfer={onSendBankTransfer}
+        ownerDevices={ownerDevices}
+        onBankCashTransfer={onBankCashTransfer}
+      />
+    );
+  }
+
+  if (screen === 'marketplace') {
+    return (
+      <PhoneMarketplaceScreen
+        key={selectedCharacter?.id ?? 'no-owner'}
+        owner={selectedCharacter}
+        ownerDevices={ownerDevices ?? emptyCharacterDevices()}
+        characterColors={characterColors}
+        bankTransferMessages={bankTransferMessages}
+        sendLocked={inputLocked}
+        isRunning={isRunning}
+        onBack={() => setScreen('desktop')}
+        onBuyListing={(req) => (onBuyMarketplaceListing ? onBuyMarketplaceListing(req) : false)}
+        onSellItem={(req) => (onSellMarketplaceItem ? onSellMarketplaceItem(req) : false)}
+        onRefreshListings={onRefreshMarketplaceListings}
+      />
+    );
+  }
+
+  if (screen === 'crypto') {
+    return (
+      <PhoneCryptoScreen
+        key={selectedCharacter?.id ?? 'no-owner'}
+        market={cryptoMarket ?? initialCryptoMarket()}
+        owner={selectedCharacter}
+        ownerDevices={ownerDevices ?? emptyCharacterDevices()}
+        characterColors={characterColors}
+        bankTransferMessages={bankTransferMessages}
+        sendLocked={inputLocked}
+        isRunning={isRunning}
+        onBack={() => setScreen('desktop')}
+        onBuyCrypto={(req) => (onBuyCrypto ? onBuyCrypto(req) : false)}
+        onSellCrypto={(req) => (onSellCrypto ? onSellCrypto(req) : false)}
       />
     );
   }
@@ -1074,7 +1157,6 @@ export function PhonePanel({
         socialImageById={socialImageById}
         socialLikesByAccount={socialLikesByAccount}
         socialDirectoryUsers={socialDirectoryUsers}
-        fotogramContactsByCharacter={fotogramContactsByCharacter}
         socialConnectionsByCharacter={socialConnectionsByCharacter}
         onAddSocialConnection={onAddSocialConnection}
         onlyFriendsPurchasesByCharacter={onlyFriendsPurchasesByCharacter}
@@ -1477,6 +1559,57 @@ export function PhonePanel({
             )}
             <span>ChatGPD</span>
           </button>
+          <button
+            className="phone-desktop-app"
+            type="button"
+            style={{
+              gridColumn: desktopLayout.apps.marketplace.column,
+              gridRow: desktopLayout.apps.marketplace.row,
+            }}
+            onPointerDown={(event) => beginDesktopInteraction(event, { kind: 'app', appId: 'marketplace' })}
+            onClick={() => {
+              if (suppressAppClickRef.current) {
+                suppressAppClickRef.current = false;
+                return;
+              }
+              setScreen('marketplace');
+            }}
+            aria-label="Open Marketplace"
+          >
+            <span className="phone-marketplace-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <path d="M16 10a4 4 0 0 1-8 0" />
+              </svg>
+            </span>
+            <span>Market</span>
+          </button>
+          <button
+            className="phone-desktop-app"
+            type="button"
+            style={{
+              gridColumn: desktopLayout.apps.crypto.column,
+              gridRow: desktopLayout.apps.crypto.row,
+            }}
+            onPointerDown={(event) => beginDesktopInteraction(event, { kind: 'app', appId: 'crypto' })}
+            onClick={() => {
+              if (suppressAppClickRef.current) {
+                suppressAppClickRef.current = false;
+                return;
+              }
+              setScreen('crypto');
+            }}
+            aria-label="Open Crypto"
+          >
+            <span className="phone-crypto-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+                <polyline points="16 7 22 7 22 13" />
+              </svg>
+            </span>
+            <span>Crypto</span>
+          </button>
         </div>
         <div className="phone-desktop-settings" ref={desktopSettingsRef}>
           {desktopSettingsOpen && (
@@ -1689,6 +1822,16 @@ export function PhonePanel({
                 </strong>
                 <span>Last seen Today</span>
               </div>
+              {selectedPhoneContact.character.introducedNumber && onUnlinkNumber && (
+                <button
+                  className="phone-alias-sender-toggle"
+                  type="button"
+                  onClick={() => onUnlinkNumber(selectedPhoneContact.character.introducedNumber!)}
+                  title={`Not really ${selectedPhoneContact.character.name}? Turn this chat back into ${selectedPhoneContact.character.introducedNumber}`}
+                >
+                  Unlink number
+                </button>
+              )}
               {ownWhatsUpAlias && selectedCharacter && selectedCharacterPlayable && (
                 <button
                   className="phone-alias-sender-toggle"

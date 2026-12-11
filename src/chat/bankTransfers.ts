@@ -1,5 +1,6 @@
 import type { BankTransferRecord, MessageRecord } from '../types';
 import type { StorybookCharacter } from '../storybook/runtime';
+import { atmCashDepositName, atmCashWithdrawalName } from '../devices/bankCashLink';
 import { characterMoneyLedger } from './moneyLedger';
 import { normalizePhoneName } from './phoneMessages';
 
@@ -13,7 +14,14 @@ export function formatBankingAmount(amount: number) {
 }
 
 export function bankTransferHistoryText(transfer: BankTransferRecord) {
-  const base = `[Bank Transfer] ${transfer.from} sent ${formatBankingAmount(transfer.amount)} to ${transfer.to}.`;
+  let base: string;
+  if (normalizePhoneName(transfer.to) === normalizePhoneName(atmCashWithdrawalName)) {
+    base = `[Bank Transfer] ${transfer.from} withdrew ${formatBankingAmount(transfer.amount)} in physical cash from their bank account.`;
+  } else if (normalizePhoneName(transfer.from) === normalizePhoneName(atmCashDepositName)) {
+    base = `[Bank Transfer] ${transfer.to} deposited ${formatBankingAmount(transfer.amount)} in physical cash into their bank account.`;
+  } else {
+    base = `[Bank Transfer] ${transfer.from} sent ${formatBankingAmount(transfer.amount)} to ${transfer.to}.`;
+  }
   return transfer.note?.trim() ? `${base} Note: "${transfer.note.trim()}"` : base;
 }
 

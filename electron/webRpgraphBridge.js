@@ -6,14 +6,10 @@
 
   console.log('[RPGraph] Initializing Mobile / Web Browser Client Bridge...');
 
-  // Resolve authentication token (injected token -> ?token= query param -> stored token).
+  // Resolve authentication token (cookie-authed injected token -> ?token= query param -> stored token).
   //
-  // The injected token comes from the running server, so it is always current.
-  // It must win over a `?token=` in the address: the server mints a new token on
-  // every start, so a bookmarked or QR-scanned pairing link carries a dead token
-  // that would otherwise 401 every request and leave the app looking frozen with
-  // no error. The query token is still read for the pairing hand-off itself, and
-  // always stripped from the address either way.
+  // The server injects __RPGRAPH_AUTH_TOKEN__ only when the request already
+  // carries a valid pairing cookie or token; unauthenticated callers get none.
   function resolveAuthToken() {
     let urlToken = '';
     try {
@@ -43,14 +39,90 @@
         }
       })();
 
-    // Only remember a token the server just vouched for, so a stale pairing link
-    // cannot poison the stored one for later visits.
-    if (resolved && resolved === injected) {
+    // Remember a token confirmed by the server or explicitly passed via pairing URL.
+    if (resolved && (resolved === injected || resolved === urlToken)) {
       try {
         window.localStorage.setItem('rpgraph_auth_token', resolved);
       } catch {}
     }
     return resolved;
+  }
+
+  function extractTokenFromInput(raw) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return '';
+    try {
+      const parsed = new URL(trimmed);
+      const fromUrl = parsed.searchParams.get('token');
+      if (fromUrl) return fromUrl.trim();
+    } catch {}
+    const match = /[?&]token=([0-9a-fA-F]{16,128})/.exec(trimmed);
+    if (match) return match[1];
+    return trimmed;
+  }
+
+  function showPairingPrompt() {
+    if (typeof document === 'undefined' || !document.body || typeof document.createElement !== 'function') {
+      return;
+    }
+    if (document.getElementById('rpgraph-pairing-overlay')) return;
+    const splash = document.getElementById('startup-splash');
+    if (splash) splash.setAttribute('hidden', '');
+
+    const overlay = document.createElement('div');
+    overlay.id = 'rpgraph-pairing-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-label', 'Device Pairing Required');
+    overlay.style.cssText =
+      'position:fixed;inset:0;z-index:2147483645;display:grid;place-items:center;padding:20px;' +
+      'background:rgba(9,13,20,0.94);color:#e2e8f0;font:400 14px/1.5 system-ui,sans-serif;';
+
+    const card = document.createElement('form');
+    card.style.cssText =
+      'width:min(420px,100%);padding:22px;border-radius:14px;background:#111a2a;' +
+      'border:1px solid rgba(148,163,184,0.24);box-shadow:0 18px 44px rgba(0,0,0,0.55);' +
+      'display:flex;flex-direction:column;gap:12px;';
+
+    const title = document.createElement('h2');
+    title.style.cssText = 'margin:0;font-size:17px;font-weight:700;color:#f8fafc;';
+    title.textContent = 'Phone Pairing Required';
+
+    const desc = document.createElement('p');
+    desc.style.cssText = 'margin:0;font-size:13px;color:#94a3b8;';
+    desc.textContent =
+      'Scan the QR code in RPGraph Studio → Web Server on your computer, or paste the Paired Link or token below.';
+
+    const input = document.createElement('input');
+    input.type = 'password';
+    input.placeholder = 'Paste Paired Link or token';
+    input.autocomplete = 'off';
+    input.style.cssText =
+      'padding:10px 12px;border-radius:8px;border:1px solid rgba(148,163,184,0.3);' +
+      'background:#090d14;color:#f8fafc;font:500 13px/1.4 ui-monospace,monospace;';
+
+    const btn = document.createElement('button');
+    btn.type = 'submit';
+    btn.textContent = 'Pair Device';
+    btn.style.cssText =
+      'padding:10px 14px;border-radius:8px;border:none;background:#38bdf8;color:#090d14;' +
+      'font:700 13.5px/1.2 system-ui,sans-serif;cursor:pointer;';
+
+    card.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const candidate = extractTokenFromInput(input.value);
+      if (!candidate) return;
+      try {
+        window.localStorage.setItem('rpgraph_auth_token', candidate);
+      } catch {}
+      window.location.assign(`${window.location.pathname || '/'}?token=${encodeURIComponent(candidate)}`);
+    });
+
+    card.appendChild(title);
+    card.appendChild(desc);
+    card.appendChild(input);
+    card.appendChild(btn);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
   }
 
   const authToken = resolveAuthToken();
@@ -96,6 +168,7 @@
 
   function initEventSource() {
     if (eventSource) return;
+    if (!authToken && window.__RPGRAPH_AUTH_REQUIRED__) return;
     try {
       const qs = new URLSearchParams();
       if (authToken) qs.set('token', authToken);
@@ -189,6 +262,12 @@
         signal: controller ? controller.signal : undefined,
       });
       if (!res.ok) {
+        if (res.status === 401) {
+          try {
+            window.localStorage?.removeItem?.('rpgraph_auth_token');
+          } catch {}
+          showPairingPrompt();
+        }
         throw new Error(`HTTP ${res.status}: ${res.statusText}`);
       }
       const data = await res.json();

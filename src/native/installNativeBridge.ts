@@ -1,4 +1,4 @@
-import { capacitorFs } from './capacitorFs';
+import { capacitorDeviceKeyStore, capacitorFs } from './capacitorFs';
 import { createNativeBridge } from './nativeBridge';
 
 type CapacitorGlobal = { isNativePlatform?: () => boolean };
@@ -15,6 +15,7 @@ export function installNativeBridge() {
   if (typeof window === 'undefined' || window.rpgraph || !isNativePlatform()) return false;
   window.rpgraph = createNativeBridge({
     fs: capacitorFs,
+    deviceKeyStore: capacitorDeviceKeyStore,
     root: '',
     defaultWorkflowUrl: './default-content/default_normal_v43.json',
   }) as unknown as Window['rpgraph'];

@@ -1,12 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  browserAddress,
+  browserLinkAddress,
+  browserLinkMessage,
+  browserPageDocument,
   emptyBrowser,
   emptyCalendar,
   emptyDocs,
   emptyMail,
   laptopId,
   parseBrowserPage,
-  parseJsonObject,
+  withBrowserPage,
   type BrowserData,
   type CalendarData,
   type DocFile,
@@ -35,28 +39,44 @@ export function BrowserApp({ ctx }: { ctx: LaptopContext }) {
   const page = data.page ? data.pages[data.page] : undefined;
 
   const visit = (url: string) => update((current) => ({ ...current, page: url, history: [...current.history, url].slice(-20) }));
-  const navigate = async (raw: string) => {
-    const url = raw.trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
-    if (!url) return;
+  const navigate = async (raw: string, reload = false) => {
+    const url = browserAddress(raw);
+    if (!url || loading) return;
     setAddress(url);
     setError('');
-    if (data.pages[url]) return visit(url);
-    if (!ctx.complete) return setError('Connect a text model to browse pages.');
+    if (data.pages[url] && !reload) return visit(url);
+    if (!ctx.writeWebPage) return setError('Connect a text model to browse pages.');
     setLoading(true);
     try {
-      const reply = await ctx.complete('Laptop browser page', `Write the web page at "${url}" as it exists in the world of the roleplay character "${ctx.characterName}".
+      const reply = await ctx.writeWebPage(`Write the web page at "${url}" as it exists in the world of the roleplay character "${ctx.characterName}".
 Character: ${ctx.characterInfo || '(no details)'}
-Return ONLY JSON: {"title": "page title", "body": ["paragraph", "..."], "links": ["other.address", "..."]}
-3-6 short paragraphs, up to 4 links to other pages in the same world. Fictional, no real people or real sites.`);
-      const parsed = parseBrowserPage(parseJsonObject(reply));
+
+Return ONLY one complete HTML document, starting with <!doctype html>, with a <title>.
+- Make it look and behave like a real site of its kind: its own design, inline CSS, and inline JavaScript where it makes the page more fun or useful (buttons, polls, small games, pop-ups inside the page).
+- Everything must be inside the document: no external files, fonts, images, libraries or requests. Use CSS, inline SVG and emoji for pictures.
+- It is shown in a small window: responsive, readable from 320px wide, and never an endless loop.
+- Link to 3-6 other pages of this world with <a href="https://other.address/page"> or <a href="/page">.
+- Fictional: no real people and no real sites. Keep it under 300 lines.`);
+      const parsed = parseBrowserPage(reply, url);
       if (!parsed) throw new Error('The page came back unreadable.');
-      update((current) => ({ ...current, page: url, history: [...current.history, url].slice(-20), pages: { ...current.pages, [url]: parsed } }));
+      update((current) => withBrowserPage(current, url, parsed));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
     } finally {
       setLoading(false);
     }
   };
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (!frameRef.current || event.source !== frameRef.current.contentWindow) return;
+      if (event.data?.type !== browserLinkMessage || typeof event.data.href !== 'string') return;
+      const target = browserLinkAddress(event.data.href.slice(0, 500), data.page);
+      if (target) void navigate(target);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  });
   const bookmarked = data.bookmarks.some((mark) => mark.url === data.page);
 
   return (
@@ -76,6 +96,9 @@ Return ONLY JSON: {"title": "page title", "body": ["paragraph", "..."], "links":
         </button>
         <input value={address} onChange={(event) => setAddress(event.target.value)} aria-label="Address" placeholder="Type an address…" spellCheck={false} />
         <button type="submit" disabled={loading}>{loading ? '…' : 'Go'}</button>
+        {page && (
+          <button type="button" onClick={() => { void navigate(data.page, true); }} disabled={loading} aria-label="Write this page again" title="Write this page again">↻</button>
+        )}
         {page && (
           <button
             type="button"
@@ -102,6 +125,15 @@ Return ONLY JSON: {"title": "page title", "body": ["paragraph", "..."], "links":
       <div className="laptop-browser-page">
         {loading ? (
           <p className="laptop-muted">Loading {address}…</p>
+        ) : page?.html ? (
+          <iframe
+            key={data.page}
+            ref={frameRef}
+            className="laptop-browser-frame"
+            title={page.title}
+            sandbox="allow-scripts allow-forms"
+            srcDoc={browserPageDocument(page.html)}
+          />
         ) : page ? (
           <>
             <h4>{page.title}</h4>

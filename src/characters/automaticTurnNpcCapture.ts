@@ -4,7 +4,8 @@ import type { RpStorybookCharacterImage } from '../nodes/rp-storybook/model';
 import type { MessageRecord } from '../types';
 import { newAssistantCharacter, validateAssistantCharacter } from './assistant';
 import { createCharacterContainer } from './creator';
-import { isUnknownNumberIdentity } from './unknownNumbers';
+import { isUnknownNumberIdentity, unknownNumberAccountId } from './unknownNumbers';
+import type { StorySocialFollowProposal } from './storySocialFollows';
 
 /**
  * Offers people the story just invented as reusable NPC Library characters.
@@ -31,10 +32,35 @@ export interface NpcCandidate {
   confidence: NpcCandidateConfidence;
 }
 
+interface StoryContactProposal {
+  ownerName: string;
+  contactName: string;
+  phoneNumber?: string;
+  reciprocal: boolean;
+  confidence: NpcCandidateConfidence;
+}
+
+interface NumberIntroductionProposal {
+  ownerName: string;
+  characterName: string;
+  phoneNumber: string;
+  confidence: NpcCandidateConfidence;
+}
+
+export interface TurnNpcCaptureAnalysis {
+  candidates: NpcCandidate[];
+  contacts: StoryContactProposal[];
+  numberIntroductions: NumberIntroductionProposal[];
+  socialFollows: StorySocialFollowProposal[];
+}
+
 export interface TurnNpcCaptureContext {
   outputText: string;
+  inputText?: string;
   /** Storybook + library characters and previously refused names. */
   knownNames: string[];
+  /** Characters in this story, used to identify who acquired whose number. */
+  storyCharacters?: string[];
   nodeLlm?: NodeLlmApi;
   connectionId?: string;
   notifySystem?: (level: 'info' | 'warning' | 'error', text: string) => void;
@@ -125,8 +151,9 @@ export function buildNpcCaptureTurnText(
   return sections.join('\n\n');
 }
 
-export function buildNpcCapturePrompt(outputText: string, knownNames: string[]): string {
+export function buildNpcCapturePrompt(outputText: string, knownNames: string[], storyCharacters: string[] = [], inputText = ''): string {
   const known = knownNames.length > 0 ? knownNames.join(', ') : '(none)';
+  const cast = storyCharacters.length > 0 ? storyCharacters.join(', ') : '(none)';
   const cleanedTurn = cleanNpcCaptureProse(outputText);
   return `You identify people worth saving as reusable characters from one roleplay turn.
 
@@ -141,11 +168,26 @@ Anyone NOT listed above is NOT yet saved — include them when both rules hold, 
 
 Return high confidence only when both rules clearly hold. If nobody qualifies, return an empty list. An empty list is a correct and common answer; never pad it.
 
-Turn text:
+Also track WhatsUp contacts learned in this turn. The story's tracked characters are: ${cast}
+Return a contact only when the turn clearly establishes that a character obtained another person's phone number/contact, including finding a public listing (for example, looking up a place on a map and finding the owner's number there). Do not treat vague plans, thoughts, or searches that find no number as contact acquisition. Use exact full names from the tracked cast for ownerName and use the person's known name for contactName when available. People and businesses outside the cast count too, but only under a proper name, never a description. Include phoneNumber only when its digits appear in this turn; otherwise leave phoneNumber out and still return the contact. Never make up digits. Set reciprocal true only when the story clearly says both people exchanged numbers.
+
+When a phone number texts and identifies who they are, also add a numberIntroductions entry with the exact number, their name, and the tracked character who received the message. Include known and new characters. Do not infer an identity from a number alone. Only include high confidence entries.
+
+Also track explicit one-way social media follows and unfollows on Fotogram ("fotogram") and OnlyFriends ("onlyfriends") between tracked characters (${cast}) that actually happened in this turn:
+- Use exact full names from the tracked cast for followerName and targetName.
+- Return a socialFollows entry ONLY when the turn explicitly states that one tracked character followed/subscribed to, or unfollowed, another tracked character on Fotogram or OnlyFriends.
+- Looking at, browsing, scrolling, liking, commenting on, or messaging someone's profile is NOT following — do NOT return an entry for viewing or scrolling a profile.
+- Follows are strictly one-way ("followerName" -> "targetName"). Only include both directions if the turn explicitly says both people followed each other.
+- Never return MatchMe, never invent handles or strangers outside the tracked cast, and only include high confidence entries.
+
+Player action (context for contact/follow changes only; do not suggest characters based only on this):
+${inputText || '(none)'}
+
+Story response and app messages:
 ${cleanedTurn}
 
 Reply with JSON only:
-{"candidates":[{"name":"Officer Miller","spoke":true,"description":"Parole officer at the county APA. Methodical, level voice.","appearance":"Short grey hair, navy polo with a county badge, reading glasses on a cord.","confidence":"high"}]}`;
+{"candidates":[{"name":"Officer Miller","spoke":true,"description":"Parole officer at the county APA. Methodical, level voice.","appearance":"Short grey hair, navy polo with a county badge, reading glasses on a cord.","confidence":"high"}],"contacts":[{"ownerName":"Dana Wells","contactName":"Harbor Books","reciprocal":false,"confidence":"high"}],"numberIntroductions":[{"ownerName":"Dana Wells","characterName":"Byron Castella","phoneNumber":"+1 330 555 0184","confidence":"high"}],"socialFollows":[{"followerName":"Dana Wells","targetName":"Maya Lin","app":"fotogram","action":"follow","confidence":"high"}]}`;
 }
 
 function candidateFromRecord(value: unknown): NpcCandidate | undefined {
@@ -178,6 +220,88 @@ export function parseNpcCandidates(replyText: string): NpcCandidate[] | undefine
   }
 }
 
+function parseHighConfidenceContacts(value: unknown): StoryContactProposal[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+    const record = entry as Record<string, unknown>;
+    const ownerName = typeof record.ownerName === 'string' ? record.ownerName.trim() : '';
+    const contactName = typeof record.contactName === 'string' ? record.contactName.trim() : '';
+    const phoneNumber = typeof record.phoneNumber === 'string' && isUnknownNumberIdentity(record.phoneNumber)
+      ? unknownNumberAccountId(record.phoneNumber) : undefined;
+    if (!ownerName || !contactName || record.confidence !== 'high') return [];
+    return [{ ownerName, contactName, phoneNumber, reciprocal: record.reciprocal === true, confidence: 'high' as const }];
+  });
+}
+
+function parseNumberIntroductions(value: unknown): NumberIntroductionProposal[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+    const record = entry as Record<string, unknown>;
+    const ownerName = typeof record.ownerName === 'string' ? record.ownerName.trim() : '';
+    const characterName = typeof record.characterName === 'string' ? record.characterName.trim() : '';
+    const rawNumber = typeof record.phoneNumber === 'string' ? record.phoneNumber.trim() : '';
+    if (!ownerName || !characterName || !isUnknownNumberIdentity(rawNumber) || record.confidence !== 'high') return [];
+    return [{ ownerName, characterName, phoneNumber: unknownNumberAccountId(rawNumber), confidence: 'high' as const }];
+  });
+}
+
+function parseSocialFollows(value: unknown): StorySocialFollowProposal[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+    const record = entry as Record<string, unknown>;
+    const followerName = typeof record.followerName === 'string' ? record.followerName.trim() : '';
+    const targetName = typeof record.targetName === 'string' ? record.targetName.trim() : '';
+    const appRaw = typeof record.app === 'string' ? record.app.trim().toLowerCase() : '';
+    const actionRaw = typeof record.action === 'string' ? record.action.trim().toLowerCase() : '';
+    const app = appRaw === 'fotogram' || appRaw === 'onlyfriends' ? appRaw : null;
+    const action = actionRaw === 'follow' || actionRaw === 'unfollow' ? actionRaw : null;
+    if (!followerName || !targetName || !app || !action || record.confidence !== 'high') return [];
+    return [{ followerName, targetName, app, action, confidence: 'high' as const }];
+  });
+}
+
+export function parseTurnNpcCaptureAnalysis(replyText: string, contextText = ''): TurnNpcCaptureAnalysis | undefined {
+  const start = replyText.indexOf('{');
+  const end = replyText.lastIndexOf('}');
+  if (start < 0 || end <= start) return undefined;
+  try {
+    const parsed = JSON.parse(replyText.slice(start, end + 1)) as Record<string, unknown>;
+    if (!Array.isArray(parsed.candidates)) return undefined;
+    const mentionedNumbers = new Set(
+      (contextText.match(/\+?\(?[0-9][0-9 ()\-.]{5,}[0-9]/g) ?? [])
+        .filter(isUnknownNumberIdentity)
+        .map(unknownNumberAccountId),
+    );
+    /** The number as the turn wrote it; a country code may be present on one side only. */
+    const mentionedNumber = (number: string | undefined) => {
+      if (!number || mentionedNumbers.has(number)) return number;
+      const digits = number.slice(1);
+      return [...mentionedNumbers].find((entry) => Math.abs(entry.length - number.length) <= 3 &&
+        (entry.endsWith(digits) || digits.endsWith(entry.slice(1))));
+    };
+    return {
+      candidates: parsed.candidates.map(candidateFromRecord)
+        .filter((candidate): candidate is NpcCandidate => candidate !== undefined),
+      // Made-up digits cost the contact its number, never the contact itself.
+      contacts: parseHighConfidenceContacts(parsed.contacts).map((entry) => {
+        const mentioned = mentionedNumber(entry.phoneNumber);
+        return { ...entry, phoneNumber: mentioned && mentioned.length < entry.phoneNumber!.length ? entry.phoneNumber : mentioned };
+      }),
+      // The thread is stored under the number exactly as it texted.
+      numberIntroductions: parseNumberIntroductions(parsed.numberIntroductions).flatMap((entry) => {
+        const phoneNumber = mentionedNumber(entry.phoneNumber);
+        return phoneNumber ? [{ ...entry, phoneNumber }] : [];
+      }),
+      socialFollows: parseSocialFollows(parsed.socialFollows),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 export function filterNpcCandidates(candidates: NpcCandidate[], knownNames: string[]): NpcCandidate[] {
   const known = new Set(knownNames.map(normalizeCandidateName).filter(Boolean));
   const seen = new Set<string>();
@@ -193,9 +317,10 @@ export function filterNpcCandidates(candidates: NpcCandidate[], knownNames: stri
   });
 }
 
-export async function detectTurnNpcCandidates(ctx: TurnNpcCaptureContext): Promise<NpcCandidate[]> {
+export async function detectTurnNpcAndContacts(ctx: TurnNpcCaptureContext): Promise<TurnNpcCaptureAnalysis> {
   const { outputText, knownNames, nodeLlm, connectionId, notifySystem } = ctx;
-  if (!outputText.trim() || !nodeLlm || !connectionId) return [];
+  const empty = { candidates: [], contacts: [], numberIntroductions: [], socialFollows: [] } satisfies TurnNpcCaptureAnalysis;
+  if (!outputText.trim() || !nodeLlm || !connectionId) return empty;
 
   let reply: string;
   try {
@@ -203,7 +328,7 @@ export async function detectTurnNpcCandidates(ctx: TurnNpcCaptureContext): Promi
       connectionId,
       nodeId: 'npc-capture-detector',
       label: 'NPC Capture Detection',
-      prompt: buildNpcCapturePrompt(outputText, knownNames),
+      prompt: buildNpcCapturePrompt(outputText, knownNames, ctx.storyCharacters, ctx.inputText),
       fastTask: true,
     });
     reply = completion.text;
@@ -212,15 +337,19 @@ export async function detectTurnNpcCandidates(ctx: TurnNpcCaptureContext): Promi
       'warning',
       `NPC detection failed (${error instanceof Error ? error.message : String(error)}). No characters were suggested for this turn.`,
     );
-    return [];
+    return empty;
   }
 
-  const parsed = parseNpcCandidates(reply);
+  const parsed = parseTurnNpcCaptureAnalysis(reply, `${ctx.inputText ?? ''}\n${outputText}`);
   if (parsed === undefined) {
-    notifySystem?.('warning', 'NPC detection returned no readable JSON. No characters were suggested for this turn.');
-    return [];
+    notifySystem?.('warning', 'Turn character/contact analysis returned no readable JSON. No suggestions were applied.');
+    return empty;
   }
-  return filterNpcCandidates(parsed, knownNames);
+  return { ...parsed, candidates: filterNpcCandidates(parsed.candidates, knownNames) };
+}
+
+export async function detectTurnNpcCandidates(ctx: TurnNpcCaptureContext): Promise<NpcCandidate[]> {
+  return (await detectTurnNpcAndContacts(ctx)).candidates;
 }
 
 /**
@@ -254,6 +383,7 @@ export interface SaveNpcWithOptionalPortraitOptions {
 export interface SaveNpcWithOptionalPortraitResult {
   saved: boolean;
   portraitAttached: boolean;
+  characterId: string;
   portraitError?: string;
 }
 
@@ -335,12 +465,12 @@ export async function saveNpcCandidateWithOptionalPortrait(
   options: SaveNpcWithOptionalPortraitOptions = {},
 ): Promise<SaveNpcWithOptionalPortraitResult> {
   if (options.portrait) {
-    await saveNpcCandidateRecord(candidate, {
+    const { characterId } = await saveNpcCandidateRecord(candidate, {
       portrait: options.portrait,
       overwrite: false,
       npcSetId: options.npcSetId,
     });
-    return { saved: true, portraitAttached: true };
+    return { saved: true, portraitAttached: true, characterId };
   }
 
   const { characterId: savedCharacterId, fileName: savedFileName } = await saveNpcCandidateRecord(
@@ -351,13 +481,13 @@ export async function saveNpcCandidateWithOptionalPortrait(
     },
   );
   if (!options.generatePortrait) {
-    return { saved: true, portraitAttached: false };
+    return { saved: true, portraitAttached: false, characterId: savedCharacterId };
   }
 
   try {
     const portrait = await options.generatePortrait(candidate);
     if (!portrait) {
-      return { saved: true, portraitAttached: false };
+      return { saved: true, portraitAttached: false, characterId: savedCharacterId };
     }
     const bridge = window.rpgraph;
     if (!bridge?.saveCharacter) {
@@ -375,13 +505,13 @@ export async function saveNpcCandidateWithOptionalPortrait(
       'npc-characters',
       ...npcSetArg,
     );
-    return { saved: true, portraitAttached: true };
+    return { saved: true, portraitAttached: true, characterId: savedCharacterId };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     options.notifySystem?.(
       'warning',
       `Saved ${candidate.name} to the NPC Library, but portrait generation failed (${message}).`,
     );
-    return { saved: true, portraitAttached: false, portraitError: message };
+    return { saved: true, portraitAttached: false, characterId: savedCharacterId, portraitError: message };
   }
 }

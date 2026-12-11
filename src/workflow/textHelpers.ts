@@ -623,7 +623,7 @@ export function formatChatHistorySegments(
   characters: StorybookCharacter[] = [],
   promptRegexTransform?: PromptHistoryRegexTransform,
 ): FormattedChatHistorySegment[] {
-  messages = withSecondAccountLabels(phoneMessagesWithCurrentNames(messages, characters), characters);
+  messages = withSecondAccountLabels(phoneMessagesWithCurrentNames(messages, characters, linkedMessages), characters);
   linkedMessages = withSecondAccountLabels(phoneMessagesWithCurrentNames(linkedMessages, characters), characters);
   messages = messages.map((message) => message.socialDirectMessage
     ? { ...message,

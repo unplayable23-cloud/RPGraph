@@ -22,6 +22,9 @@ import { workflowNeedsStorybookSelection } from './workflowSnapshot';
 import { fileNameLabel, readableFileName } from './fileDisplayNames';
 import { nextSessionSlotName } from './sessionSlotNames';
 
+const recoveryNamePattern = /\(Recovery\)(?: - \d+)?$/;
+type RecoverySlot = { fileName?: string; name?: string };
+
 export type WorkflowSaveScope = 'workflow' | 'workflow-storybook';
 export type CharacterSaveLocation = 'characters' | 'npc-characters' | 'account-npc-characters' | 'choose';
 
@@ -73,6 +76,7 @@ type UseRpgraphFilesOptions = {
   workflowRequiresProtection?: () => boolean;
   workflowFollowsStorybookProtection?: () => boolean;
   defaultCharacterExportDestination?: 'npc-characters' | 'account-npc-characters';
+  onManualSessionSaved?: () => void;
 };
 
 export function workflowName(filePath: string) {
@@ -118,6 +122,7 @@ export function useRpgraphFiles({
   workflowRequiresProtection,
   workflowFollowsStorybookProtection,
   defaultCharacterExportDestination = 'npc-characters',
+  onManualSessionSaved,
 }: UseRpgraphFilesOptions) {
   const accountPassword = getAccountPassword();
   const workspacePasswordRef = useRef(accountPassword);
@@ -157,9 +162,16 @@ export function useRpgraphFiles({
   function fileDisplayName(fileName: string | null | undefined) {
     return readableFileName(fileName, unlockedFileNames, savedFiles);
   }
-  function applyLoadedRpgraphFile(result: LoadedRpgraphFile, password?: string) {
+  function applyLoadedRpgraphFile(result: LoadedRpgraphFile, password?: string, stored = true) {
     const applied = applyLoadedFile(result, password) !== false;
     rememberFileDisplayName(result.fileName, result.name);
+    if (applied && stored && result.type === 'session' && recoveryNamePattern.test(result.name)) {
+      // Continue as an unsaved game: autosave keeps using this file, and Save asks for a real name.
+      recoverySlotRef.current = { fileName: result.fileName, name: result.name };
+      setActiveSessionFileName(null);
+      setActiveSessionSavedTurn(null);
+      activeSessionPathRef.current = null;
+    }
     return applied;
   }
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
@@ -173,6 +185,11 @@ export function useRpgraphFiles({
   const activeSessionPathRef = useRef<string | null>(null);
   const [activeSessionProtection, setActiveSessionProtection] = useState<FileProtection>('plain');
   const activeSessionPasswordRef = useRef('');
+  // The recovery file of the game on screen. Replaced as a whole when another game is
+  // opened, so a write still in progress cannot attach its file to the new game.
+  const recoverySlotRef = useRef<RecoverySlot>({});
+  const recoveryWriteRef = useRef<Promise<boolean>>(Promise.resolve(false));
+  const [recoveryFailed, setRecoveryFailed] = useState(false);
   const [sessionName, setSessionName] = useState('');
   const [sessionPasswordDraft, setSessionPassword] = useState('');
   const [sessionPasswordAction, setSessionPasswordAction] =
@@ -861,7 +878,7 @@ export function useRpgraphFiles({
       if (accountPassword) {
         const result = await window.rpgraph.tryLoadFilePath(file.filePath, accountPassword);
         if (result) {
-          await completeFileLoad(result, applyLoadedRpgraphFile(result, accountPassword), accountPassword);
+          await completeFileLoad(result, applyLoadedRpgraphFile(result, accountPassword, false), accountPassword);
           await refreshFiles(result.fileName);
           return;
         }
@@ -928,6 +945,8 @@ export function useRpgraphFiles({
       setSessionPasswordAction(null);
       setShowFiles(returnToFilesAfterSaveRef.current);
       returnToFilesAfterSaveRef.current = false;
+      onManualSessionSaved?.();
+      await clearRecoverySession(result.fileName);
     } catch (error) {
       setFileStorageStatus(
         `Save failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -969,6 +988,8 @@ export function useRpgraphFiles({
       setSessionPasswordAction(null);
       setShowFiles(returnToFilesAfterSaveRef.current);
       returnToFilesAfterSaveRef.current = false;
+      onManualSessionSaved?.();
+      await clearRecoverySession(result.fileName);
     } catch (error) {
       setFileStorageStatus(`Save to file failed: ${errorMessage(error)}`);
     }
@@ -1074,7 +1095,7 @@ export function useRpgraphFiles({
 
   async function openFilePath(filePath: string, password = '') {
     const result = await window.rpgraph.loadFilePath(filePath, password);
-    await completeFileLoad(result, applyLoadedRpgraphFile(result, password), password);
+    await completeFileLoad(result, applyLoadedRpgraphFile(result, password, false), password);
     await refreshFiles(result.fileName);
   }
 
@@ -1187,8 +1208,81 @@ export function useRpgraphFiles({
         'info',
         `Saved RP: ${fileNameLabel(activeSessionFileName, fileDisplayName(activeSessionFileName) ?? name)} at Turn ${latestSessionTurnNumber(session)}${protection === 'encrypted' ? ' (password encrypted)' : ''}`,
       );
+      onManualSessionSaved?.();
+      await clearRecoverySession(result.fileName);
     } catch (error) {
       notifySystem('error', `Save RP failed: ${errorMessage(error)}`);
+    }
+  }
+
+  /** Forgets which recovery file belongs to the game on screen; the file itself stays. */
+  function detachRecoverySession() {
+    recoverySlotRef.current = {};
+    setRecoveryFailed(false);
+  }
+
+  /** Removes only the recovery file this game wrote or was opened from, never another game's. */
+  async function clearRecoverySession(keptFileName?: string) {
+    const slot = recoverySlotRef.current;
+    detachRecoverySession();
+    await recoveryWriteRef.current;
+    if (!slot.fileName || slot.fileName === keptFileName) return;
+    try {
+      await window.rpgraph.deleteFile(slot.fileName, 'saves');
+      await refreshFiles(keptFileName);
+    } catch {
+      // Already deleted by hand; a leftover recovery file is harmless.
+    }
+  }
+
+  function saveRecoverySession(): Promise<boolean> {
+    // One write at a time: two first writes would claim two files.
+    const slot = recoverySlotRef.current;
+    const write = recoveryWriteRef.current.then(() =>
+      recoverySlotRef.current === slot ? writeRecoverySession(slot) : false);
+    recoveryWriteRef.current = write;
+    return write;
+  }
+
+  async function writeRecoverySession(slot: RecoverySlot): Promise<boolean> {
+    if (workspaceEmpty?.()) return false;
+    const password = accountPassword || workspacePasswordRef.current || activeSessionPasswordRef.current;
+    const protection: FileProtection =
+      encryptionRequired ||
+      activeSessionProtection === 'encrypted' ||
+      (accountPassword && !activeSessionFileName)
+        ? 'encrypted'
+        : 'plain';
+    try {
+      if (protection === 'encrypted' && !password) {
+        throw new Error('the password is no longer available in memory');
+      }
+      // File names are cut at 80 characters, which must not eat the suffix.
+      const game = (fileDisplayName(activeSessionFileName) || suggestedSessionName()).slice(0, 60).trim();
+      let name = slot.name ?? `${game} (Recovery)`;
+      const taken = new Set<string>();
+      for (let attempt = 0; attempt < 50; attempt += 1) {
+        const session = await currentSession(name);
+        if (latestSessionTurnNumber(session) <= 0 || recoverySlotRef.current !== slot) return false;
+        // Only a file this game already owns may be overwritten.
+        const result = await window.rpgraph.saveSession(name, session, protection, password, !!slot.fileName);
+        if (result.conflict) {
+          taken.add(result.name || name);
+          name = nextSessionSlotName(name, taken);
+          continue;
+        }
+        slot.fileName = result.fileName;
+        slot.name = result.name;
+        rememberFileDisplayName(result.fileName, result.name);
+        setRecoveryFailed(false);
+        return true;
+      }
+      throw new Error('too many recovery files already use this name');
+    } catch (error) {
+      if (recoverySlotRef.current !== slot) return false;
+      setRecoveryFailed(true);
+      notifySystem('error', `Recovery autosave failed: ${errorMessage(error)}. Save the RP yourself to keep your progress.`);
+      return false;
     }
   }
 
@@ -1242,6 +1336,8 @@ export function useRpgraphFiles({
           'info',
           `New RP save: ${result.name} at Turn ${latestSessionTurnNumber(session)}${protection === 'encrypted' ? ' (password encrypted)' : ''}`,
         );
+        onManualSessionSaved?.();
+        await clearRecoverySession(result.fileName);
         return;
       }
       notifySystem('error', 'New Save failed: too many saves already use this name.');
@@ -1488,6 +1584,9 @@ export function useRpgraphFiles({
     unlockStoredFile,
     saveCurrentSession,
     saveSessionAsNewSlot,
+    saveRecoverySession,
+    detachRecoverySession,
+    recoveryFailed,
     openStartDialogAtStartup,
     loadDefaultWorkflow,
     restoreDefaultFiles,

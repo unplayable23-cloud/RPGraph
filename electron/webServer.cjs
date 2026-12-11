@@ -83,6 +83,7 @@ function createWebServer({ registeredIpcHandlers, userDataDir, distDir }) {
     port: 3040,
     host: '0.0.0.0',
     autoStart: false,
+    authToken: '',
   };
 
   try {
@@ -94,25 +95,37 @@ function createWebServer({ registeredIpcHandlers, userDataDir, distDir }) {
     console.warn('[RPGraph WebServer] Could not read web-server-config.json:', err);
   }
 
+  const isValidStoredToken = (value) =>
+    typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value);
+
   let server = null;
   let running = false;
   let activePort = config.port || 3040;
-  let authToken = crypto.randomBytes(32).toString('hex');
+  let authToken = isValidStoredToken(config.authToken)
+    ? config.authToken
+    : crypto.randomBytes(32).toString('hex');
   let heartbeatTimer = null;
   // Each SSE client entry: { res, clientId: string | null }
   const sseClients = new Set();
   const sockets = new Set();
+
+  function matchesToken(candidate) {
+    if (!candidate || typeof candidate !== 'string') return false;
+    const a = Buffer.from(candidate);
+    const b = Buffer.from(authToken);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
 
   function verifyToken(req, parsedUrl) {
     const headerToken = req.headers['x-rpgraph-token'];
     const queryToken = parsedUrl.searchParams.get('token');
     const cookies = parseCookies(req.headers.cookie);
     const cookieToken = cookies.rpgraph_token;
-    const candidate = headerToken || queryToken || cookieToken;
-    if (!candidate || typeof candidate !== 'string') return false;
-    const a = Buffer.from(candidate);
-    const b = Buffer.from(authToken);
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
+    return (
+      matchesToken(headerToken) ||
+      matchesToken(queryToken) ||
+      matchesToken(cookieToken)
+    );
   }
 
   function broadcastSse(subChannel, data) {
@@ -183,7 +196,7 @@ function createWebServer({ registeredIpcHandlers, userDataDir, distDir }) {
     config = { ...config, ...newConfig };
     try {
       await fs.mkdir(path.dirname(configFile), { recursive: true });
-      await fs.writeFile(configFile, JSON.stringify(config, null, 2), 'utf8');
+      await fs.writeFile(configFile, JSON.stringify(config, null, 2), { encoding: 'utf8', mode: 0o600 });
     } catch (err) {
       console.error('[RPGraph WebServer] Error saving config:', err);
     }
@@ -227,20 +240,22 @@ function createWebServer({ registeredIpcHandlers, userDataDir, distDir }) {
     const targetHost = options.host || config.host || '0.0.0.0';
 
     if (running) {
-      if (activePort === targetPort && server && !options.rotateToken) {
+      if (activePort === targetPort && server && !options.rotateToken && !options.authToken) {
         return getStatus();
       }
       await stop();
     }
 
-    // Rotate 32-byte auth token on each server start (P0-1)
-    authToken =
-      typeof options.authToken === 'string' && options.authToken.trim()
-        ? options.authToken.trim()
-        : crypto.randomBytes(32).toString('hex');
+    // Keep persisted pairing token across normal restarts so paired phones stay
+    // paired without leaking the token publicly; rotate on explicit request.
+    if (typeof options.authToken === 'string' && options.authToken.trim()) {
+      authToken = options.authToken.trim();
+    } else if (options.rotateToken || !isValidStoredToken(authToken)) {
+      authToken = crypto.randomBytes(32).toString('hex');
+    }
 
     activePort = targetPort;
-    await saveConfig({ port: targetPort, host: targetHost });
+    await saveConfig({ port: targetPort, host: targetHost, authToken });
 
     return new Promise((resolve, reject) => {
       server = http.createServer(async (req, res) => {
@@ -397,16 +412,25 @@ function createWebServer({ registeredIpcHandlers, userDataDir, distDir }) {
             return;
           }
 
-          // 4. Client bridge script (injects active session authToken)
+          // 4. Client bridge script (never leaks authToken to unauthenticated callers)
           if (pathname === '/webRpgraphBridge.js') {
             try {
               const bridgeCode = await fs.readFile(bridgeFile, 'utf8');
-              const injected = `window.__RPGRAPH_AUTH_TOKEN__ = ${JSON.stringify(authToken)};\n${bridgeCode}`;
+              const authed = verifyToken(req, parsedUrl);
+              if (authed) {
+                res.setHeader(
+                  'Set-Cookie',
+                  `rpgraph_token=${authToken}; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly`,
+                );
+              }
+              const preamble = authed
+                ? `window.__RPGRAPH_AUTH_TOKEN__ = ${JSON.stringify(authToken)};`
+                : 'window.__RPGRAPH_AUTH_REQUIRED__ = true;';
               res.writeHead(200, {
                 'Content-Type': 'application/javascript; charset=utf-8',
                 'Cache-Control': 'no-store',
               });
-              res.end(injected);
+              res.end(`${preamble}\n${bridgeCode}`);
             } catch {
               res.writeHead(500, { 'Content-Type': 'text/plain' });
               res.end('Bridge script not available.');
@@ -427,7 +451,10 @@ function createWebServer({ registeredIpcHandlers, userDataDir, distDir }) {
 
           const setPairingCookieIfPresent = () => {
             if (verifyToken(req, parsedUrl)) {
-              res.setHeader('Set-Cookie', `rpgraph_token=${authToken}; Path=/; SameSite=Strict; HttpOnly`);
+              res.setHeader(
+                'Set-Cookie',
+                `rpgraph_token=${authToken}; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly`,
+              );
             }
           };
 

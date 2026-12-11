@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Character, CharacterApps } from './character';
-import { acquireMessageContacts, messageContactGrants, reconcileNpcMessageContacts } from './messageContacts';
+import { acquireMessageContacts, messageContactGrants, reconcileNpcMessageContacts, retractStoryContacts } from './messageContacts';
 import { historicalContactCheckpoints } from './historicalContactCheckpoints';
 import { applyTurnCheckpointToNodes, createTurnCheckpointFromNodesForTurnRecord } from '../data-management/checkpointStore';
 import { openingHistoryCheckpointsFromNodes, openingHistoryTurnsFromNodes } from '../storybook/openingHistoryRuntime';
@@ -243,6 +243,18 @@ describe('contacts acquired through private messages', () => {
     expect(messageContactGrants([dm('fotogram', 'player', 'npc', '@onlyfriends:Person third')], characters)).toEqual([]);
   });
 
+  it('adds a story-discovered account to the receiving character without adding a phone message', () => {
+    const { nodes, entries } = setup();
+    const storyEvent: MessageRecord = { id: 1, role: 'output', originalText: 'Randy found the number on Maps.',
+      storyContactAcquisitions: [{ ownerCharacterId: 'player', contactName: 'Person npc', contactAccountId: 'npc:whatsup', targetCharacterId: 'npc' }] };
+    const result = acquireMessageContacts(nodes, {}, entries, [storyEvent]);
+    expect(messageContactGrants([storyEvent], appCharactersFromRegistry(buildCharacterRegistry(entries)))).toContainEqual({
+      ownerId: 'player', targetId: 'npc', app: 'whatsup',
+    });
+    expect(parseRpStorybookJson(result.nodes[0].data.storybookJson!).characters[0].relationships)
+      .toEqual([contact('npc', 'whatsup')]);
+  });
+
   it('round-trips acquired containers through RP saves and Opening History and keeps promotion edits', () => {
     const { nodes, entries, library } = setup();
     const message = dm('onlyfriends', 'npc', 'player', '@fotogram:Person third');
@@ -280,6 +292,47 @@ describe('contacts acquired through private messages', () => {
       promotedRegistry.characters.find((entry) => entry.character.id === 'npc')!);
     expect(retired.openingHistory.npcParticipants!.npc.character.relationships).toEqual(promoted.relationships);
     expect(library.every((entry) => entry.character.relationships?.length === 0)).toBe(true);
+  });
+
+  it('undoes a story contact that arrives after its turn was committed, along with the other changes of that turn', () => {
+    const { nodes, entries, characters } = setup();
+    const plain: MessageRecord = { id: 1, role: 'output', originalText: 'The player finds the number.' };
+    const book = parseRpStorybookJson(nodes[0].data.storybookJson!);
+    const during = [{ ...nodes[0], data: { ...nodes[0].data,
+      storybookJson: rpStorybookJsonText({ ...book, characters: [{ ...book.characters[0], role: 'Changed this turn' }] }) } }];
+    for (const committed of [nodes, during]) {
+      const turn: TurnRecord = { id: 'turn', number: 2, createdAt: now, input: { graphText: '', messages: [] }, output: { graphText: '', messages: [plain] } };
+      const checkpoint = createTurnCheckpointFromNodesForTurnRecord(turn, nodes, committed);
+      const message: MessageRecord = { ...plain, storyContactAcquisitions: [
+        { ownerCharacterId: 'player', contactName: 'Person npc', contactAccountId: 'npc:whatsup', targetCharacterId: 'npc', addedContact: true }] };
+      const acquired = acquireMessageContacts(committed, {}, entries, [message]);
+      const added = parseRpStorybookJson(acquired.nodes[0].data.storybookJson!).characters[0];
+      expect(added.relationships).toEqual([contact('npc', 'whatsup')]);
+      const history = historicalContactCheckpoints(committed, acquired.nodes, [message],
+        [{ ...turn, output: { ...turn.output, messages: [message] } }], [checkpoint], characters);
+      const undone = parseRpStorybookJson(applyTurnCheckpointToNodes(history.nodes, history.checkpoints[0], 'before')[0].data.storybookJson!).characters[0];
+      expect(undone.relationships).toEqual([]);
+      expect(undone.role).toBe('');
+      const unlinked = parseRpStorybookJson(retractStoryContacts(acquired.nodes, message.storyContactAcquisitions!)[0].data.storybookJson!).characters[0];
+      expect(unlinked.relationships).toEqual([]);
+    }
+  });
+
+  it('round-trips story-learned WhatsUp contacts on the committed turn message', () => {
+    const { nodes } = setup();
+    const message: MessageRecord = {
+      ...dm('whatsup', 'player', 'npc', 'I found Earl on Maps.'),
+      storyContactAcquisitions: [{ ownerCharacterId: 'player', contactName: 'Person npc',
+        contactAccountId: 'npc:whatsup', targetCharacterId: 'npc' }],
+    };
+    const turn: TurnRecord = { id: 'contact-turn', number: 1, createdAt: now,
+      input: { graphText: '', messages: [] }, output: { graphText: '', messages: [message] } };
+    const session = sessionV2FromCurrentState({ name: 'Contact round-trip', settings: { englishProcessingEnabled: true, displayLanguage: 'en' },
+      workflowVariables: {}, turns: [turn], turnCheckpoints: [], openingMessages: [],
+    }, { format: 'rpgraph-workflow', formatVersion: currentWorkflowFormatVersion, savedAt: now, nodes, edges: [] }, nodes, now);
+    expect(isRpgraphSessionV2(session)).toBe(true);
+    const restored = appStateFromSessionV2(JSON.parse(JSON.stringify(session)));
+    expect(restored.turns[0].output.messages[0].storyContactAcquisitions).toEqual(message.storyContactAcquisitions);
   });
 });
 

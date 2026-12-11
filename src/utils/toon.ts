@@ -22,8 +22,8 @@ export function stripStructuredResponse(text: string) {
 
 /**
  * Fixes harmless LLM formatting slips in TOON tabular blocks (unindented rows
- * directly under `key[N]{cols}:` or blank lines between rows) while preserving
- * the declared `[N]` count so genuinely truncated rows still fail validation.
+ * directly under `key[N]{cols}:`, blank lines between rows, or more rows than the
+ * declared `[N]`). A count that is too high is kept, so truncated rows still fail.
  */
 function normalizeToonTabularBlocks(text: string): string {
   const lines = text.split(/\r?\n/);
@@ -45,6 +45,10 @@ function normalizeToonTabularBlocks(text: string): string {
       .map((col) => col.trim())
       .filter(Boolean).length;
 
+    const headerIndex = output.length;
+    const isRow = (text: string) =>
+      colCount > 0 && !text.includes(':') && text.split(',').length === colCount;
+    let rowCount = 0;
     output.push(line);
     i += 1;
 
@@ -58,11 +62,7 @@ function normalizeToonTabularBlocks(text: string): string {
         }
         const nextLine = lines[lookahead] ?? '';
         const nextLooksIndented = nextLine.startsWith(`${baseIndent} `) || nextLine.startsWith(`${baseIndent}\t`);
-        const nextLooksUnindentedRow =
-          colCount > 0 &&
-          !!nextLine.trim() &&
-          !nextLine.includes(':') &&
-          nextLine.split(',').length === colCount;
+        const nextLooksUnindentedRow = !!nextLine.trim() && isRow(nextLine);
         if (nextLooksIndented || nextLooksUnindentedRow) {
           i += 1;
           continue;
@@ -71,22 +71,23 @@ function normalizeToonTabularBlocks(text: string): string {
       }
 
       if (candidate.startsWith(`${baseIndent} `) || candidate.startsWith(`${baseIndent}\t`)) {
+        if (isRow(candidate)) rowCount += 1;
         output.push(candidate);
         i += 1;
         continue;
       }
 
-      if (
-        colCount > 0 &&
-        !candidate.includes(':') &&
-        candidate.split(',').length === colCount
-      ) {
+      if (isRow(candidate)) {
+        rowCount += 1;
         output.push(`${rowIndent}${candidate.trim()}`);
         i += 1;
         continue;
       }
 
       break;
+    }
+    if (rowCount > Number(headerMatch[3])) {
+      output[headerIndex] = line.replace(/\[\d+\]/, `[${rowCount}]`);
     }
   }
   return output.join('\n');

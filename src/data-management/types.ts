@@ -107,6 +107,8 @@ export type TimelineOutputActions = {
 
 export type TimelineMessageEntry = {
   accountLinks?: import('../chat/accountLinks').AccountLink[];
+  storyContactAcquisitions?: import('../characters/storyContacts').StoryContactAcquisition[];
+  storySocialFollows?: import('../characters/storySocialFollows').StorySocialFollowChange[];
   id: string;
   kind: 'message';
   turnId: string;

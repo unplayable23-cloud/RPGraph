@@ -1,7 +1,10 @@
 import type { NodeLlmApi } from '../llm/NodeLlmApi';
+import type { BankTransferRecord } from '../types';
+import { atmCashDepositName, atmCashWithdrawalName } from './bankCashLink';
 import {
   applyDeviceTransition,
   beginTurnInventory,
+  withoutPanelUndo,
   formatCharacterDevicesForPrompt,
   getWalletCashTotal,
   revertTurnInventory,
@@ -16,12 +19,15 @@ import {
 import { applyLaptopStoryEvent, type LaptopStoryEvent } from './laptopData';
 
 export interface ProposedInventoryEvent {
+  character?: string;
   type:
     | 'acquire-item'
     | 'drop-item'
     | 'consume-item'
     | 'receive-cash'
     | 'spend-cash'
+    | 'withdraw-cash'
+    | 'deposit-cash'
     | 'add-card'
     | 'remove-card'
     | 'lose-wallet'
@@ -64,6 +70,38 @@ export interface TurnInventoryContext {
   currentDev: CharacterDevices;
   /** Latest state, read after the model answers so edits made meanwhile are kept. Defaults to currentDev. */
   getCurrentDev?: () => CharacterDevices;
+  /** Current digital bank balance in USD for validating ATM cash withdrawals. */
+  bankBalance?: number;
+  getCurrentBankBalance?: () => number | undefined;
+  nodeLlm?: NodeLlmApi;
+  connectionId?: string;
+  notifySystem?: (level: 'info' | 'warning' | 'error', text: string) => void;
+}
+
+export interface TurnInventoryParticipant {
+  id: string;
+  name: string;
+  currentDev: CharacterDevices;
+  bankBalance?: number;
+}
+
+interface AppliedBankCashMovement {
+  characterId: string;
+  characterName: string;
+  direction: 'withdraw' | 'deposit';
+  amount: number;
+  reason?: string;
+  bankTransfer: BankTransferRecord;
+}
+
+export interface TurnCharactersInventoryContext {
+  turnId: string;
+  outputText: string;
+  inputText?: string;
+  primaryCharacterId: string;
+  participants: TurnInventoryParticipant[];
+  getCurrentDevices?: () => Record<string, CharacterDevices | undefined>;
+  getCurrentBankBalances?: () => Record<string, number | undefined>;
   nodeLlm?: NodeLlmApi;
   connectionId?: string;
   notifySystem?: (level: 'info' | 'warning' | 'error', text: string) => void;
@@ -115,10 +153,45 @@ export function extractProposedEventsHeuristic(
   const events: ProposedInventoryEvent[] = [];
   if (!text.trim()) return events;
 
+  // 0. ATM / Bank Cash Withdrawals & Deposits (linked to digital bank balance)
+  const atmWithdrawRegex =
+    /(?:withdrew|withdraws|withdrawing|(?:pulled|pulls|took|takes)\s+out)\s+(?:\$\s*([0-9]+(?:[.,][0-9]{1,2})?)\s*(?:in\s+)?(?:cash|dollars|bucks|USD|bills?)?|([0-9]+(?:[.,][0-9]{1,2})?)\s*(?:in\s+)?(?:dollars|bucks|USD|cash))\s*(?:from|at|out of)\s+(?:the\s+|an?\s+|her\s+|his\s+|their\s+)?(?:atm|cash machine|bank(?:\s+account)?)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = atmWithdrawRegex.exec(text)) !== null) {
+    if (isActionByOtherNamedCharacter(text, match.index, characterName)) continue;
+    const rawStr = match[1] ?? match[2] ?? '';
+    const rawAmount = parseFloat(rawStr.replace(',', '.'));
+    if (!Number.isNaN(rawAmount) && rawAmount > 0) {
+      events.push({
+        type: 'withdraw-cash',
+        amount: rawAmount,
+        currency: 'USD',
+        reason: 'ATM cash withdrawal',
+        confidence: 'high',
+      });
+    }
+  }
+
+  const atmDepositRegex =
+    /(?:deposited|deposits|depositing)\s+(?:\$\s*([0-9]+(?:[.,][0-9]{1,2})?)\s*(?:in\s+)?(?:cash|dollars|bucks|USD|bills?)?|([0-9]+(?:[.,][0-9]{1,2})?)\s*(?:in\s+)?(?:dollars|bucks|USD|cash))\s*(?:into|in|at|to)\s+(?:the\s+|an?\s+|her\s+|his\s+|their\s+)?(?:atm|cash machine|bank(?:\s+account)?)/gi;
+  while ((match = atmDepositRegex.exec(text)) !== null) {
+    if (isActionByOtherNamedCharacter(text, match.index, characterName)) continue;
+    const rawStr = match[1] ?? match[2] ?? '';
+    const rawAmount = parseFloat(rawStr.replace(',', '.'));
+    if (!Number.isNaN(rawAmount) && rawAmount > 0) {
+      events.push({
+        type: 'deposit-cash',
+        amount: rawAmount,
+        currency: 'USD',
+        reason: 'ATM cash deposit',
+        confidence: 'high',
+      });
+    }
+  }
+
   // 1. Physical Cash: Spending & Payments
   // Patterns like: "paid $50 in cash", "pays 20 dollars for the coffee", "hands over $15 cash"
   const spendRegex = /(?:paid|pays|paying|handed over|hands over|spent|spends|forked over|forks over)\s+(?:\$|£|€)?\s*([0-9]+(?:[.,][0-9]{1,2})?)\s*(?:dollars|bucks|cash|USD|EUR|GBP|IDR|rupiah)?\s*(?:for|on|to)?\s*([^.,\n"()]{0,40})/gi;
-  let match: RegExpExecArray | null;
   while ((match = spendRegex.exec(text)) !== null) {
     const rawAmount = parseFloat(match[1].replace(',', '.'));
     if (!Number.isNaN(rawAmount) && rawAmount > 0) {
@@ -128,8 +201,8 @@ export function extractProposedEventsHeuristic(
       else if (/GBP|£/i.test(match[0])) currency = 'GBP';
 
       const reason = match[2]?.trim() || 'purchase';
-      // Avoid false positive on digital bank transfers or card mentions
-      if (!/bank transfer|credit card|online transfer|fotogram|whatsup/i.test(match[0])) {
+      // Avoid false positive on digital bank transfers, ATM deposits, or card mentions
+      if (!/bank transfer|credit card|online transfer|fotogram|whatsup|atm|cash machine|bank account/i.test(match[0])) {
         events.push({
           type: 'spend-cash',
           amount: rawAmount,
@@ -146,6 +219,10 @@ export function extractProposedEventsHeuristic(
   while ((match = receiveRegex.exec(text)) !== null) {
     const rawAmount = parseFloat(match[1].replace(',', '.'));
     if (!Number.isNaN(rawAmount) && rawAmount > 0) {
+      const lookback = text.slice(Math.max(0, match.index - 60), match.index + match[0].length + 40);
+      if (/\b(?:atm|cash machine|withdrew|withdraws|withdrawing)\b/i.test(lookback)) {
+        continue;
+      }
       let currency = 'USD';
       if (/IDR|rupiah/i.test(match[0])) currency = 'IDR';
       else if (/EUR|€/i.test(match[0])) currency = 'EUR';
@@ -262,7 +339,11 @@ export function extractProposedEventsHeuristic(
     source: event.source ?? 'heuristic',
     confidence:
       event.confidence ??
-      (event.type === 'damage-device' || event.type === 'repair-device' || event.type === 'unlock-nightshift'
+      (event.type === 'damage-device' ||
+      event.type === 'repair-device' ||
+      event.type === 'unlock-nightshift' ||
+      event.type === 'withdraw-cash' ||
+      event.type === 'deposit-cash'
         ? 'high'
         : 'medium'),
   }));
@@ -276,12 +357,16 @@ function buildTurnExtractionPrompt(
   outputText: string,
   inputText: string | undefined,
   currentDev: CharacterDevices,
+  bankBalance?: number,
 ): string {
   const current = formatCharacterDevicesForPrompt(characterName, currentDev);
+  const bankLine = typeof bankBalance === 'number' && Number.isFinite(bankBalance)
+    ? `\nDigital bank balance before this turn: $${bankBalance.toFixed(2)} USD`
+    : '';
   return `You are an RP state analysis engine. Identify ONLY concrete, firmly established physical inventory/cash/device events that ACTUALLY occurred in this turn for "${characterName}".
 
 Current state before this turn:
-${current || '(nothing tracked yet)'}
+${current || '(nothing tracked yet)'}${bankLine}
 
 Turn text:
 ${inputText ? `Player/User: ${inputText}\n` : ''}
@@ -289,16 +374,18 @@ Story response:
 ${outputText}
 
 Instructions:
-- Only report events that explicitly occurred (items actually picked up/bought/consumed/lost, physical cash actually received or spent, devices damaged or repaired).
+- Only report events that explicitly occurred (items actually picked up/bought/consumed/lost, physical cash actually received or spent, ATM cash withdrawals/deposits, devices damaged or repaired).
 - DO NOT invent or fabricate events. Mentions, thoughts, future plans, or possibilities are NOT events.
-- Physical cash payments/receipts are separate from digital banking transfers.
+- Physical cash payments/receipts with other people or shops use "spend-cash" / "receive-cash" and are separate from digital bank transfers.
+- When "${characterName}" withdraws physical cash from their bank account or an ATM into their wallet, use "withdraw-cash" (NEVER "receive-cash").
+- When "${characterName}" deposits physical cash from their wallet into their bank account or an ATM, use "deposit-cash" (NEVER "spend-cash").
 - For consume-item and drop-item, use the exact item name from the current state.
 - drop-item means the item is put down or left behind; consume-item means it is used up or given away.
 - Return ONLY valid JSON in this format:
 {
   "events": [
     {
-      "type": "spend-cash" | "receive-cash" | "acquire-item" | "consume-item" | "drop-item" | "add-card" | "remove-card" | "lose-wallet" | "recover-wallet" | "acquire-device" | "damage-device" | "repair-device" | "set-whereabouts" | "unlock-nightshift",
+      "type": "spend-cash" | "receive-cash" | "withdraw-cash" | "deposit-cash" | "acquire-item" | "consume-item" | "drop-item" | "add-card" | "remove-card" | "lose-wallet" | "recover-wallet" | "acquire-device" | "damage-device" | "repair-device" | "set-whereabouts" | "unlock-nightshift",
       "amount": 25,
       "currency": "USD",
       "reason": "meal",
@@ -347,11 +434,19 @@ function findNamedItem(dev: CharacterDevices, rawName: string) {
  * - Rejects damage to anything other than phone and laptop
  * - Prevents duplicate applications via idempotency turnId tracking
  */
+export interface ValidateTurnEventsBankOptions {
+  bankBalance?: number;
+  characterId?: string;
+  characterName?: string;
+  appliedMovements?: AppliedBankCashMovement[];
+}
+
 export function validateAndApplyTurnEvents(
   initialDev: CharacterDevices,
   turnId: string,
   proposedEvents: ProposedInventoryEvent[],
   onLog?: (msg: string) => void,
+  bankOptions?: ValidateTurnEventsBankOptions,
 ): CharacterDevices {
   // 1. Idempotency check: if this turn was already applied, do nothing.
   if (turnId && initialDev.appliedTurnIds?.includes(turnId)) {
@@ -359,6 +454,10 @@ export function validateAndApplyTurnEvents(
   }
 
   let currentDev = initialDev;
+  let runningBankBalance =
+    typeof bankOptions?.bankBalance === 'number' && Number.isFinite(bankOptions.bankBalance)
+      ? Math.round(bankOptions.bankBalance * 100) / 100
+      : undefined;
 
   const annotateLastLog = (
     prevState: CharacterDevices,
@@ -423,6 +522,105 @@ export function validateAndApplyTurnEvents(
           source: event.reason,
         });
         if (!res.error) currentDev = res.state;
+        break;
+      }
+
+      case 'withdraw-cash': {
+        const amount = typeof event.amount === 'number' ? Math.round(Math.max(0, event.amount) * 100) / 100 : 0;
+        if (amount <= 0) break;
+        const currency = event.currency?.trim().toUpperCase() || 'USD';
+        if (currency !== 'USD') {
+          onLog?.(`Rejected ATM cash withdrawal of ${amount} ${currency}: bank account withdrawals use USD.`);
+          break;
+        }
+        const walletAccess = resolveWalletAccess(currentDev);
+        if (!walletAccess.ok) {
+          onLog?.(`Rejected ATM cash withdrawal of $${amount.toFixed(2)}: ${walletAccess.reason}`);
+          break;
+        }
+        if (runningBankBalance !== undefined && amount > runningBankBalance) {
+          onLog?.(
+            `Rejected ATM cash withdrawal of $${amount.toFixed(2)}: bank balance is only $${Math.max(0, runningBankBalance).toFixed(2)} (cannot overdraw on cash withdrawal).`,
+          );
+          break;
+        }
+        const reason = event.reason?.trim() || 'ATM cash withdrawal';
+        const res = applyDeviceTransition(currentDev, {
+          type: 'receive-cash',
+          currency: 'USD',
+          amount,
+          source: reason,
+        });
+        if (!res.error) {
+          currentDev = withoutPanelUndo(res.state);
+          if (runningBankBalance !== undefined) {
+            runningBankBalance = Math.round((runningBankBalance - amount) * 100) / 100;
+          }
+          if (bankOptions?.appliedMovements && bankOptions.characterName) {
+            bankOptions.appliedMovements.push({
+              characterId: bankOptions.characterId ?? '',
+              characterName: bankOptions.characterName,
+              direction: 'withdraw',
+              amount,
+              reason,
+              bankTransfer: {
+                from: bankOptions.characterName,
+                to: atmCashWithdrawalName,
+                amount,
+                note: reason,
+              },
+            });
+          }
+        }
+        break;
+      }
+
+      case 'deposit-cash': {
+        const amount = typeof event.amount === 'number' ? Math.round(Math.max(0, event.amount) * 100) / 100 : 0;
+        if (amount <= 0) break;
+        const currency = event.currency?.trim().toUpperCase() || 'USD';
+        if (currency !== 'USD') {
+          onLog?.(`Rejected ATM cash deposit of ${amount} ${currency}: bank account deposits use USD.`);
+          break;
+        }
+        const walletAccess = resolveWalletAccess(currentDev);
+        if (!walletAccess.ok) {
+          onLog?.(`Rejected cash deposit of $${amount.toFixed(2)}: ${walletAccess.reason}`);
+          break;
+        }
+        if (!hasSufficientCash(currentDev.wallet, 'USD', amount)) {
+          const have = getWalletCashTotal(currentDev.wallet, 'USD');
+          onLog?.(`Rejected cash deposit of $${amount.toFixed(2)}: character only has $${have.toFixed(2)} physical cash.`);
+          break;
+        }
+        const reason = event.reason?.trim() || 'ATM cash deposit';
+        const res = applyDeviceTransition(currentDev, {
+          type: 'spend-cash',
+          currency: 'USD',
+          amount,
+          reason,
+        });
+        if (!res.error) {
+          currentDev = withoutPanelUndo(res.state);
+          if (runningBankBalance !== undefined) {
+            runningBankBalance = Math.round((runningBankBalance + amount) * 100) / 100;
+          }
+          if (bankOptions?.appliedMovements && bankOptions.characterName) {
+            bankOptions.appliedMovements.push({
+              characterId: bankOptions.characterId ?? '',
+              characterName: bankOptions.characterName,
+              direction: 'deposit',
+              amount,
+              reason,
+              bankTransfer: {
+                from: atmCashDepositName,
+                to: bankOptions.characterName,
+                amount,
+                note: reason,
+              },
+            });
+          }
+        }
         break;
       }
 
@@ -602,24 +800,22 @@ export function validateAndApplyTurnEvents(
   return currentDev;
 }
 
-/**
- * Main entry point: process a completed RP turn for automatic inventory updates.
- */
-export async function processTurnForInventory(ctx: TurnInventoryContext): Promise<CharacterDevices> {
-  const { turnId, outputText, inputText, characterName, nodeLlm, connectionId, notifySystem } = ctx;
+interface TurnInventoryResult {
+  devices: CharacterDevices;
+  bankCashMovements: AppliedBankCashMovement[];
+}
+
+async function processTurnForInventoryDetailed(ctx: TurnInventoryContext): Promise<TurnInventoryResult> {
+  const { turnId, outputText, inputText, characterId, characterName, nodeLlm, connectionId, notifySystem } = ctx;
   // A turn id seen before means the turn was regenerated: undo what the old reply did first.
   const promptDev = turnId ? revertTurnInventory(ctx.currentDev, turnId) : ctx.currentDev;
 
   let proposed: ProposedInventoryEvent[] = [];
-  // Zero events is also the right answer for a turn with no physical action, so
-  // "the model returned nothing" must not look like "the model failed". Only a
-  // real failure may hand the turn to the heuristic.
   let extractionSucceeded = false;
 
-  // Attempt structured LLM extraction if LLM is provided and connection exists
   if (nodeLlm && connectionId) {
     try {
-      const prompt = buildTurnExtractionPrompt(characterName, outputText, inputText, promptDev);
+      const prompt = buildTurnExtractionPrompt(characterName, outputText, inputText, promptDev, ctx.bankBalance);
       const completion = await nodeLlm.complete({
         connectionId,
         nodeId: 'inventory-auto-extractor',
@@ -646,8 +842,6 @@ export async function processTurnForInventory(ctx: TurnInventoryContext): Promis
         notifySystem?.('warning', 'Inventory extraction returned no readable JSON; falling back to text matching.');
       }
     } catch (error) {
-      // Swallowing this made a broken provider look exactly like a quiet turn,
-      // which is what made the Turn-6 inventory bug so hard to track down.
       notifySystem?.(
         'warning',
         `Inventory extraction failed (${error instanceof Error ? error.message : String(error)}); falling back to text matching.`,
@@ -655,24 +849,20 @@ export async function processTurnForInventory(ctx: TurnInventoryContext): Promis
     }
   }
 
-  // Only guess from the prose when the model could not answer at all.
   if (!extractionSucceeded) {
     proposed = extractProposedEventsHeuristic(outputText, characterName);
   }
 
   const latest = ctx.getCurrentDev?.() ?? ctx.currentDev;
   const currentDev = turnId ? revertTurnInventory(latest, turnId) : latest;
+
   if (proposed.length === 0) {
-    // Record turn as processed even if no physical events happened
-    if (turnId) {
-      return applyDeviceTransition(currentDev, { type: 'record-turn-id', turnId }).state;
-    }
-    return currentDev;
+    return {
+      devices: turnId ? applyDeviceTransition(currentDev, { type: 'record-turn-id', turnId }).state : currentDev,
+      bankCashMovements: [],
+    };
   }
 
-  // Inventory is injected into the next prompt (§11), so anything applied here
-  // becomes a story fact before the player can judge it. Only confident events
-  // earn that; the rest are reported so they can be added by hand if real.
   const confident = proposed.filter((event) => event.confidence !== 'medium');
   const held = proposed.filter((event) => event.confidence === 'medium');
 
@@ -686,15 +876,287 @@ export async function processTurnForInventory(ctx: TurnInventoryContext): Promis
   }
 
   if (confident.length === 0) {
-    return turnId
-      ? applyDeviceTransition(currentDev, { type: 'record-turn-id', turnId }).state
-      : currentDev;
+    return {
+      devices: turnId
+        ? applyDeviceTransition(currentDev, { type: 'record-turn-id', turnId }).state
+        : currentDev,
+      bankCashMovements: [],
+    };
   }
 
   const startDev = turnId ? beginTurnInventory(currentDev, turnId) : currentDev;
-  const updatedDev = validateAndApplyTurnEvents(startDev, turnId, confident, (msg) => {
-    notifySystem?.('warning', msg);
-  });
+  const bankCashMovements: AppliedBankCashMovement[] = [];
+  const latestBankBalance = ctx.getCurrentBankBalance ? ctx.getCurrentBankBalance() : ctx.bankBalance;
+  const updatedDev = validateAndApplyTurnEvents(
+    startDev,
+    turnId,
+    confident,
+    (msg) => {
+      notifySystem?.('warning', msg);
+    },
+    {
+      bankBalance: latestBankBalance,
+      characterId,
+      characterName,
+      appliedMovements: bankCashMovements,
+    },
+  );
 
-  return updatedDev;
+  return { devices: updatedDev, bankCashMovements };
+}
+
+/**
+ * Main entry point: process a completed RP turn for automatic inventory updates.
+ */
+export async function processTurnForInventory(ctx: TurnInventoryContext): Promise<CharacterDevices> {
+  return (await processTurnForInventoryDetailed(ctx)).devices;
+}
+
+function buildMultiCharacterTurnExtractionPrompt(
+  participants: ReadonlyArray<{ id: string; name: string; promptDev: CharacterDevices; bankBalance?: number }>,
+  outputText: string,
+  inputText: string | undefined,
+): string {
+  const namesList = participants.map((p) => `"${p.name}"`).join(', ');
+  const statesBlock = participants
+    .map((p) => {
+      const formatted = formatCharacterDevicesForPrompt(p.name, p.promptDev);
+      const bankLine = typeof p.bankBalance === 'number' && Number.isFinite(p.bankBalance)
+        ? `\nDigital bank balance: $${p.bankBalance.toFixed(2)} USD`
+        : '';
+      return `### ${p.name}\n${formatted || '(nothing tracked yet)'}${bankLine}`;
+    })
+    .join('\n\n');
+  const anyLaptop = participants.some((p) => p.promptDev.devices.laptop.ownership !== 'none');
+  const anyNightshift = participants.some(
+    (p) => p.promptDev.devices.laptop.ownership !== 'none' && p.promptDev.nightshift.unlocked,
+  );
+
+  return `You are an RP state analysis engine. Identify ONLY concrete, firmly established physical inventory/cash/device events that ACTUALLY occurred in this turn for these tracked characters: ${namesList}.
+
+Current state before this turn:
+${statesBlock}
+
+Turn text:
+${inputText ? `Player/User: ${inputText}\n` : ''}
+Story response:
+${outputText}
+
+Instructions:
+- Include "character" with the exact tracked character name (${namesList}) on EVERY event. Ignore untracked bystanders.
+- When one tracked character hands an item or physical cash to another tracked character, include BOTH events (e.g. consume-item or spend-cash for the giver, and acquire-item or receive-cash for the receiver).
+- Only report events that explicitly occurred. Mentions, thoughts, future plans, or possibilities are NOT events.
+- Physical cash payments/receipts with people or shops use "spend-cash" / "receive-cash" and are separate from digital bank transfers.
+- When a character withdraws physical cash from their bank account or an ATM into their wallet, use "withdraw-cash" (NEVER "receive-cash").
+- When a character deposits physical cash from their wallet into their bank account or an ATM, use "deposit-cash" (NEVER "spend-cash").
+- For consume-item and drop-item, use the exact item name from that character's current state.
+- Return ONLY valid JSON in this format:
+{
+  "events": [
+    {
+      "character": "${participants[0]?.name ?? 'Character'}",
+      "type": "spend-cash" | "receive-cash" | "withdraw-cash" | "deposit-cash" | "acquire-item" | "consume-item" | "drop-item" | "add-card" | "remove-card" | "lose-wallet" | "recover-wallet" | "acquire-device" | "damage-device" | "repair-device" | "set-whereabouts" | "unlock-nightshift",
+      "amount": 25,
+      "currency": "USD",
+      "reason": "meal",
+      "name": "Item name",
+      "quantity": 1,
+      "kind": "tool" | "document" | "credential" | "consumable" | "keepsake" | "other",
+      "cardName": "Card name",
+      "cardKind": "debit" | "credit" | "id" | "membership" | "business" | "transit" | "other",
+      "whereabouts": "Place the character is now at",
+      "device": "phone" | "laptop",
+      "condition": "cracked" | "scratched" | "shattered"
+    }
+  ]
+}${anyLaptop ? `
+Laptop events (only for a character who owns a laptop when something arrives on or is saved to their laptop):
+- {"character": "...", "type": "laptop-mail", "from": "...", "subject": "...", "body": "..."}
+- {"character": "...", "type": "laptop-file", "title": "file name", "body": "contents"}${anyNightshift ? `
+- {"character": "...", "type": "nightshift-dm", "from": "handle", "body": "..."}
+- {"character": "...", "type": "nightshift-post", "board": "...", "title": "thread title", "author": "handle", "body": "..."}
+- {"character": "...", "type": "nightshift-archive", "title": "...", "body": "...", "vault": false}
+- {"character": "...", "type": "ghost-coin", "amount": 50, "reason": "memo"}` : ''}` : ''}
+If no physical inventory/cash/device events occurred, return: {"events": []}`;
+}
+
+function resolveEventParticipantId(
+  rawCharacter: string | undefined,
+  participants: ReadonlyArray<{ id: string; name: string }>,
+  primaryCharacterId: string,
+): string | null {
+  const trimmed = rawCharacter?.trim();
+  if (!trimmed) return primaryCharacterId;
+  const lower = trimmed.toLowerCase();
+  const exact = participants.find((p) => p.name.trim().toLowerCase() === lower);
+  if (exact) return exact.id;
+  const tokenMatches = participants.filter((p) => {
+    const tokens = p.name
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((t) => t.length >= 2);
+    return tokens.includes(lower);
+  });
+  return tokenMatches.length === 1 ? tokenMatches[0].id : null;
+}
+
+export interface TurnCharactersInventoryResult {
+  updates: Record<string, CharacterDevices>;
+  bankCashMovements: AppliedBankCashMovement[];
+}
+
+export async function processTurnForCharactersInventoryDetailed(
+  ctx: TurnCharactersInventoryContext,
+): Promise<TurnCharactersInventoryResult> {
+  const { turnId, outputText, inputText, primaryCharacterId, participants, nodeLlm, connectionId, notifySystem } = ctx;
+  if (participants.length === 0) return { updates: {}, bankCashMovements: [] };
+  if (participants.length === 1) {
+    const only = participants[0];
+    const detailed = await processTurnForInventoryDetailed({
+      turnId,
+      outputText,
+      inputText,
+      characterId: only.id,
+      characterName: only.name,
+      currentDev: only.currentDev,
+      getCurrentDev: ctx.getCurrentDevices
+        ? () => ctx.getCurrentDevices?.()[only.id] ?? only.currentDev
+        : undefined,
+      bankBalance: only.bankBalance,
+      getCurrentBankBalance: ctx.getCurrentBankBalances
+        ? () => ctx.getCurrentBankBalances?.()[only.id] ?? only.bankBalance
+        : undefined,
+      nodeLlm,
+      connectionId,
+      notifySystem,
+    });
+    return {
+      updates: { [only.id]: detailed.devices },
+      bankCashMovements: detailed.bankCashMovements,
+    };
+  }
+
+  const prepared = participants.map((p) => ({
+    id: p.id,
+    name: p.name,
+    initialDev: p.currentDev,
+    promptDev: turnId ? revertTurnInventory(p.currentDev, turnId) : p.currentDev,
+    bankBalance: p.bankBalance,
+  }));
+
+  let proposed: ProposedInventoryEvent[] = [];
+  let extractionSucceeded = false;
+
+  if (nodeLlm && connectionId) {
+    try {
+      const prompt = buildMultiCharacterTurnExtractionPrompt(prepared, outputText, inputText);
+      const completion = await nodeLlm.complete({
+        connectionId,
+        nodeId: 'inventory-auto-extractor',
+        label: 'Auto Inventory Extraction',
+        prompt,
+        fastTask: true,
+      });
+
+      const text = completion.text.trim();
+      const jsonStart = text.indexOf('{');
+      const jsonEnd = text.lastIndexOf('}');
+      if (jsonStart >= 0 && jsonEnd > jsonStart) {
+        const parsed = JSON.parse(text.slice(jsonStart, jsonEnd + 1)) as { events?: ProposedInventoryEvent[] };
+        if (Array.isArray(parsed.events)) {
+          proposed = parsed.events.map((ev) => ({
+            ...ev,
+            source: 'llm',
+            confidence: ev.confidence === 'medium' ? 'medium' : 'high',
+          }));
+          extractionSucceeded = true;
+        }
+      }
+      if (!extractionSucceeded) {
+        notifySystem?.('warning', 'Inventory extraction returned no readable JSON; falling back to text matching.');
+      }
+    } catch (error) {
+      notifySystem?.(
+        'warning',
+        `Inventory extraction failed (${error instanceof Error ? error.message : String(error)}); falling back to text matching.`,
+      );
+    }
+  }
+
+  const eventsByCharacterId = new Map<string, ProposedInventoryEvent[]>();
+  for (const p of prepared) eventsByCharacterId.set(p.id, []);
+
+  if (!extractionSucceeded) {
+    const primary = prepared.find((p) => p.id === primaryCharacterId) ?? prepared[0];
+    eventsByCharacterId.set(primary.id, extractProposedEventsHeuristic(outputText, primary.name));
+  } else {
+    for (const ev of proposed) {
+      const targetId = resolveEventParticipantId(ev.character, prepared, primaryCharacterId);
+      if (targetId && eventsByCharacterId.has(targetId)) {
+        eventsByCharacterId.get(targetId)!.push(ev);
+      }
+    }
+  }
+
+  const latestMap = ctx.getCurrentDevices?.();
+  const latestBankMap = ctx.getCurrentBankBalances?.();
+  const updates: Record<string, CharacterDevices> = {};
+  const bankCashMovements: AppliedBankCashMovement[] = [];
+
+  for (const p of prepared) {
+    const latest = latestMap?.[p.id] ?? p.initialDev;
+    const currentDev = turnId ? revertTurnInventory(latest, turnId) : latest;
+    const charEvents = eventsByCharacterId.get(p.id) ?? [];
+    if (charEvents.length === 0) {
+      if (p.id === primaryCharacterId && turnId) {
+        updates[p.id] = applyDeviceTransition(currentDev, { type: 'record-turn-id', turnId }).state;
+      } else if (latest !== p.initialDev || currentDev !== latest) {
+        updates[p.id] = currentDev;
+      }
+      continue;
+    }
+
+    const confident = charEvents.filter((event) => event.confidence !== 'medium');
+    const held = charEvents.filter((event) => event.confidence === 'medium');
+    if (held.length > 0) {
+      const describe = (event: ProposedInventoryEvent) => event.name ?? event.device ?? event.type;
+      notifySystem?.(
+        'warning',
+        `Inventory (${p.name}): held ${held.length} uncertain change${held.length === 1 ? '' : 's'} (${held.map(describe).join(', ')}). Add by hand in the Inventory panel if correct.`,
+      );
+    }
+    if (confident.length === 0) {
+      updates[p.id] = turnId
+        ? applyDeviceTransition(currentDev, { type: 'record-turn-id', turnId }).state
+        : currentDev;
+      continue;
+    }
+    const startDev = turnId ? beginTurnInventory(currentDev, turnId) : currentDev;
+    updates[p.id] = validateAndApplyTurnEvents(
+      startDev,
+      turnId,
+      confident,
+      (msg) => {
+        notifySystem?.('warning', `${p.name}: ${msg}`);
+      },
+      {
+        bankBalance: latestBankMap?.[p.id] ?? p.bankBalance,
+        characterId: p.id,
+        characterName: p.name,
+        appliedMovements: bankCashMovements,
+      },
+    );
+  }
+
+  return { updates, bankCashMovements };
+}
+
+/**
+ * Process a completed RP turn across one or more participating characters in a single LLM call.
+ */
+export async function processTurnForCharactersInventory(
+  ctx: TurnCharactersInventoryContext,
+): Promise<Record<string, CharacterDevices>> {
+  return (await processTurnForCharactersInventoryDetailed(ctx)).updates;
 }

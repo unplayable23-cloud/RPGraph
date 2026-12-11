@@ -12,7 +12,8 @@ export type LaptopNote = { id: string; title: string; body: string };
 export type NotesData = { notes: LaptopNote[] };
 type CalEvent = { id: string; date: string; title: string };
 export type CalendarData = { events: CalEvent[] };
-export type BrowserPage = { title: string; body: string[]; links?: string[] };
+/** `html` is a whole model-written page; saves from before it have only `body` and `links`. */
+export type BrowserPage = { title: string; body: string[]; links?: string[]; html?: string };
 export type BrowserData = { page: string; history: string[]; bookmarks: { url: string; title: string }[]; pages: Record<string, BrowserPage> };
 
 export type ForumPost = { id: string; author: string; body: string; at: string; turnId?: string };
@@ -248,9 +249,62 @@ export function applyLaptopSetup(apps: Record<string, unknown>, raw: Record<stri
   return next;
 }
 
-export function parseBrowserPage(raw: Record<string, unknown> | null): BrowserPage | null {
-  if (!raw) return null;
-  const body = list<unknown>(raw.body).map(str).filter(Boolean);
-  if (!str(raw.title) || body.length === 0) return null;
-  return { title: str(raw.title), body: body.slice(0, 12), links: list<unknown>(raw.links).map(str).filter(Boolean).slice(0, 6) };
+/** The HTML document in a model reply, or null when the reply has none. */
+export function parseBrowserPage(reply: string, url: string): BrowserPage | null {
+  const start = reply.search(/<!doctype|<html|<head|<style|<body|<(?:main|div|header|h1)\b/i);
+  if (start < 0) return null;
+  const end = reply.toLowerCase().lastIndexOf('</html>');
+  const html = (end > start ? reply.slice(start, end + 7) : reply.slice(start).replace(/\n```\s*$/, '')).slice(0, 200_000);
+  const title = /<title[^>]*>([^<]+)/i.exec(html)?.[1]?.trim();
+  return { title: title || url, body: [], html };
+}
+
+/** Saves stay small: only pages still reachable through the history or a bookmark are kept. */
+export function withBrowserPage(data: BrowserData, url: string, page: BrowserPage): BrowserData {
+  const history = data.page === url ? data.history : [...data.history, url].slice(-20);
+  const keep = new Set([url, ...history, ...data.bookmarks.map((mark) => mark.url)]);
+  const pages = Object.fromEntries(Object.entries({ ...data.pages, [url]: page }).filter(([key]) => keep.has(key)));
+  return { ...data, page: url, history, pages };
+}
+
+/** The address a link on a page points to, in the browser's own short form. */
+export function browserLinkAddress(href: string, page: string): string | null {
+  try {
+    const target = new URL(href, `https://${page}`);
+    if (target.protocol !== 'https:' && target.protocol !== 'http:') return null;
+    return browserAddress(target.host + target.pathname + target.search);
+  } catch {
+    return null;
+  }
+}
+
+export function browserAddress(raw: string): string {
+  return raw.trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
+}
+
+export const browserLinkMessage = 'rpgraph-laptop-browser-link';
+
+/**
+ * A model-written page for a sandboxed frame. It can run its own scripts, but the frame has no
+ * access to the app, and this policy leaves it no network. Links are handed to the laptop browser.
+ */
+export function browserPageDocument(html: string): string {
+  const csp = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'";
+  const links = `(() => {
+  const open = (href) => parent.postMessage({ type: '${browserLinkMessage}', href }, '*');
+  addEventListener('click', (event) => {
+    const link = event.target instanceof Element && event.target.closest('a[href]');
+    const href = link && link.getAttribute('href').trim();
+    if (!href || href.startsWith('#') || /^javascript:/i.test(href)) return;
+    if (!event.defaultPrevented) open(href);
+    event.preventDefault();
+  });
+  addEventListener('submit', (event) => {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    const query = new URLSearchParams([...new FormData(event.target)].filter(([, value]) => typeof value === 'string'));
+    open((event.target.getAttribute('action') || '').split('?')[0] + '?' + query);
+  });
+})();`;
+  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}"><meta charset="utf-8"><script>${links}</script>${html.replace(/<!doctype[^>]*>/i, '')}`;
 }

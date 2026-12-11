@@ -118,6 +118,12 @@ export const modelSlots: readonly ModelSlot[] = [
     description: 'Phone Apps node. The in-phone ChatGPD chat.',
     nodeType: 'phone-apps',
   },
+  {
+    key: 'laptop-browser',
+    tier: 'helper',
+    label: 'Laptop Browser',
+    description: 'Laptop browser. Writes the web pages; a stronger model makes better ones.',
+  },
 ];
 
 const modelSlotsByKey = new Map(modelSlots.map((slot) => [slot.key, slot]));

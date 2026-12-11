@@ -541,7 +541,7 @@ declare global {
           url: string;
           localUrl: string;
         }>;
-        start: (options?: { port?: number; host?: string }) => Promise<{
+        start: (options?: { port?: number; host?: string; rotateToken?: boolean }) => Promise<{
           running: boolean;
           port: number;
           host: string;

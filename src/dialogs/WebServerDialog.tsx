@@ -29,7 +29,7 @@ export function WebServerDialog({
   onClose,
 }: {
   status: WebServerStatusData;
-  onStart: (port: number) => Promise<void>;
+  onStart: (port: number, options?: { rotateToken?: boolean }) => Promise<void>;
   onStop: () => Promise<void>;
   onClose: () => void;
 }) {
@@ -80,6 +80,19 @@ export function WebServerDialog({
     try {
       const port = Number(portDraft) || 3040;
       await onStart(port);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResetPairing = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const port = Number(portDraft) || status.port || 3040;
+      await onStart(port, { rotateToken: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -156,7 +169,7 @@ export function WebServerDialog({
               </div>
             </label>
             <span className="run-note" style={{ marginTop: '4px' }}>
-              Standard default is <strong>3040</strong>. Each start generates a fresh 32-byte pairing token to protect your saves and API keys.
+              Standard default is <strong>3040</strong>. Paired phones stay paired across restarts until you reset pairing.
             </span>
           </div>
 
@@ -287,6 +300,16 @@ export function WebServerDialog({
                           onClick={() => setShowToken((v) => !v)}
                         >
                           {showToken ? 'Hide' : 'Reveal'}
+                        </button>
+                        <button
+                          type="button"
+                          className="lorebook-button"
+                          style={{ padding: '3px 8px', fontSize: '11px' }}
+                          onClick={() => void handleResetPairing()}
+                          disabled={busy}
+                          title="Generate a new pairing token and disconnect previously paired browsers"
+                        >
+                          Reset Pairing
                         </button>
                       </div>
                     )}

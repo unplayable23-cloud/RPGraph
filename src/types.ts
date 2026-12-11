@@ -866,6 +866,8 @@ export type MatchMeAction = { from: string; to: string; decision: 'like' | 'supe
 
 export type MessageRecord = {
   accountLinks?: import('./chat/accountLinks').AccountLink[];
+  storyContactAcquisitions?: import('./characters/storyContacts').StoryContactAcquisition[];
+  storySocialFollows?: import('./characters/storySocialFollows').StorySocialFollowChange[];
   id: number;
   role: 'user' | 'output' | 'error';
   originalText: string;
@@ -1093,6 +1095,10 @@ export type AppSettings = {
     aiInitiativeUsed?: boolean;
     phoneNotificationSwitchHintSeen?: boolean;
     defaultCharacterExportDestination?: 'npc-characters' | 'account-npc-characters';
+    autoInventoryEnabled?: boolean;
+    autoNpcCaptureEnabled?: boolean;
+    autoWhatsUpContactsEnabled?: boolean;
+    autoSocialFollowsEnabled?: boolean;
   };
   layout?: {
     chatPanelWidth: number;
@@ -1111,10 +1117,23 @@ export type PhoneDesktopLayout = {
     width: number;
     height: number;
   };
-  apps: Record<'whatsup' | 'gallery' | 'camera' | 'banking' | 'fotogram' | 'onlyfriends' | 'notes' | 'ai' | 'plottwist', {
-    column: number;
-    row: number;
-  }>;
+  apps: Record<
+    | 'whatsup'
+    | 'gallery'
+    | 'camera'
+    | 'banking'
+    | 'fotogram'
+    | 'onlyfriends'
+    | 'notes'
+    | 'ai'
+    | 'plottwist'
+    | 'marketplace'
+    | 'crypto',
+    {
+      column: number;
+      row: number;
+    }
+  >;
 };
 
 export type AddNodeType = WorkflowNodeType;

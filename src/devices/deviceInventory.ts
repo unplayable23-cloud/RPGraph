@@ -11,6 +11,8 @@
 // - Nightshift OS is closed by default and requires an explicit, validated
 //   grant before any Nightshift content is shown. There is no implicit access.
 import { formatLaptopAppsForPrompt, stripLaptopTurn } from './laptopData';
+import { normalizeMarketplaceState, type MarketplaceState } from './marketplaceData';
+import { cryptoSymbols, formatCoinUnits, normalizeCryptoState, type CryptoState } from './cryptoData';
 
 export type DeviceKind = 'phone' | 'laptop';
 
@@ -107,6 +109,8 @@ interface CharacterDevicesSnapshot {
   places: DevicePlace[];
   whereabouts: CharacterWhereabouts;
   nightshift: NightshiftAccess;
+  marketplace?: MarketplaceState;
+  crypto?: CryptoState;
 }
 
 // ---------------------------------------------------------------------------
@@ -170,6 +174,10 @@ export interface CharacterDevices {
   nightshift: NightshiftAccess;
   /** Opaque per-app laptop data (browser, mail, docs, ...). Each app normalizes its own slice. */
   laptopApps: Record<string, unknown>;
+  /** Marketplace listings and order history for this character. */
+  marketplace?: MarketplaceState;
+  /** Crypto holdings and trades for this character; coin prices are replayed from the story turns. */
+  crypto?: CryptoState;
   log: DeviceEvent[];
   /** Processed turn IDs to guarantee idempotency on retries/restoration. */
   appliedTurnIds?: string[];
@@ -197,6 +205,8 @@ function snapshotOf(dev: CharacterDevices): CharacterDevicesSnapshot {
     places: dev.places,
     whereabouts: dev.whereabouts,
     nightshift: dev.nightshift,
+    marketplace: dev.marketplace,
+    crypto: dev.crypto,
   };
 }
 
@@ -453,6 +463,8 @@ export function normalizeCharacterDevices(raw: unknown): CharacterDevices {
   };
 
   const laptopApps = isRecord(raw.laptopApps) ? (raw.laptopApps as Record<string, unknown>) : {};
+  const marketplace = isRecord(raw.marketplace) ? normalizeMarketplaceState(raw.marketplace) : undefined;
+  const crypto = isRecord(raw.crypto) ? normalizeCryptoState(raw.crypto) : undefined;
 
   const log: DeviceEvent[] = [];
   if (Array.isArray(raw.log)) {
@@ -515,6 +527,8 @@ export function normalizeCharacterDevices(raw: unknown): CharacterDevices {
     whereabouts,
     nightshift,
     laptopApps,
+    ...(marketplace ? { marketplace } : {}),
+    ...(crypto ? { crypto } : {}),
     log: log.slice(-100),
     appliedTurnIds: appliedTurnIds.slice(-200),
     ...(undoStack.length > 0 ? { undoStack } : {}),
@@ -529,6 +543,15 @@ export function beginTurnInventory(dev: CharacterDevices, turnId: string): Chara
   const checkpoint: TurnInventoryCheckpoint = { turnId, before: snapshotOf(dev), undoDepth: dev.undoStack?.length ?? 0 };
   const turnHistory = [...(dev.turnHistory ?? []).filter((entry) => entry.turnId !== turnId), checkpoint].slice(-turnHistoryLimit);
   return { ...dev, turnHistory };
+}
+
+/**
+ * Money that also moved in the bank can only be taken back by undoing its turn: the
+ * panel's own undo would reverse this half and leave the bank side standing.
+ */
+export function withoutPanelUndo(dev: CharacterDevices): CharacterDevices {
+  const turnHistory = dev.turnHistory?.map((entry) => ({ ...entry, undoDepth: 0 }));
+  return { ...dev, undoStack: undefined, ...(turnHistory ? { turnHistory } : {}) };
 }
 
 /**
@@ -708,6 +731,7 @@ export type DeviceTransition =
   | { type: 'grant-nightshift'; inviteItemId?: string; reason: string; handle?: string }
   | { type: 'revoke-nightshift'; reason: string }
   | { type: 'set-laptop-app'; app: string; data: unknown }
+  | { type: 'set-marketplace-state'; marketplace: MarketplaceState }
   | { type: 'receive-cash'; currency: string; amount: number; denominations?: Record<string, number>; source?: string }
   | { type: 'spend-cash'; currency: string; amount: number; reason?: string }
   | { type: 'transfer-cash'; currency: string; amount: number; destination?: string }
@@ -768,6 +792,7 @@ export function applyDeviceTransition(state: CharacterDevices, action: DeviceTra
     !res.error &&
     res.state !== state &&
     action.type !== 'set-laptop-app' &&
+    action.type !== 'set-marketplace-state' &&
     action.type !== 'record-turn-id'
   ) {
     const undoStack = [...(state.undoStack ?? []), snapshotOf(state)].slice(-15);
@@ -1106,6 +1131,9 @@ function applyDeviceTransitionCore(state: CharacterDevices, action: Exclude<Devi
       };
       return { state: next, error: null };
     }
+    case 'set-marketplace-state': {
+      return { state: { ...state, marketplace: normalizeMarketplaceState(action.marketplace) }, error: null };
+    }
 
     // -----------------------------------------------------------------------
     // Physical Wallet transitions: cash, cards, receipts
@@ -1390,6 +1418,16 @@ export function formatCharacterDevicesForPrompt(
   const lostItems = dev.items.filter((i) => i.location.type === 'lost');
   if (lostItems.length > 0) {
     lines.push(`- Lost/misplaced items: ${lostItems.map((i) => i.name).join(', ')}`);
+  }
+
+  if (dev.crypto) {
+    const { holdings } = dev.crypto;
+    const heldCoins = cryptoSymbols
+      .filter((sym) => holdings[sym].units > 0)
+      .map((sym) => `${formatCoinUnits(holdings[sym].units)} ${sym} (bought for $${holdings[sym].totalCostUsd.toFixed(2)})`);
+    if (heldCoins.length > 0) {
+      lines.push(`- Crypto holdings: ${heldCoins.join(', ')}`);
+    }
   }
 
   if (lines.length === 0) return '';

@@ -25,7 +25,7 @@ handlers.set('settings:load', async () => ({ settings: null }));
 
 (async () => {
   const server = createWebServer({ registeredIpcHandlers: handlers, userDataDir: path.join(__dirname, '..', '.audit-tmp'), distDir });
-  await server.start({ port: PORT, host: '127.0.0.1' });
+  const status = await server.start({ port: PORT, host: '127.0.0.1' });
 
   const browser = await chromium.launch({
     executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
@@ -34,7 +34,7 @@ handlers.set('settings:load', async () => ({ settings: null }));
   const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`http://127.0.0.1:${PORT}/?token=${status.authToken}`, { waitUntil: 'domcontentloaded' });
 
   const result = await page.evaluate(async () => {
     const out = { hasBridge: Boolean(window.rpgraph), isWebMode: Boolean(window.__RPGRAPH_WEB_MODE__) };
